@@ -34,16 +34,17 @@ jobs:
       RAILWAY_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/railway_test
       RAILWAY_TEST_DB_USER: railway_test
       RAILWAY_TEST_DB_PASSWORD: ci_ephemeral_test
+      MAVEN_OPTS: "-Daether.connector.http.retryHandler.count=5 -Daether.connector.requestTimeout=60000 -Dmaven.wagon.http.retryHandler.count=5"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 25
+      - name: Set up JDK 21 (LTS)
         uses: actions/setup-java@v4
         with:
-          java-version: '25'
-          distribution: 'oracle'
+          java-version: '21'
+          distribution: 'temurin'
           cache: maven
 
       - name: Verify Toolchain
@@ -57,7 +58,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/evidence/D13
-          mvn -B -ntp -Drailway.requirePostgres=true clean test | tee artifacts/evidence/D13/ci-postgresql.log
+          mvn -B -ntp -Drailway.requirePostgres=true clean test -Dmaven.compiler.release=21 | tee artifacts/evidence/D13/ci-postgresql.log
         env:
           HEADLESS: "true"
           JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true -Dtestfx.robot=glass -Dglass.platform=Monocle -Dmonocle.platform=Headless"
