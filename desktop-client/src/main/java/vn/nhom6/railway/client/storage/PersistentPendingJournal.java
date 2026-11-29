@@ -59,18 +59,36 @@ public final class PersistentPendingJournal implements Closeable {
     private volatile boolean closed = false;
 
     /**
+     * Xác định đường dẫn thư mục lưu trữ journal mặc định theo thứ tự ưu tiên (TASK TV1-D29):
+     * <ol>
+     *   <li>System property {@code -Drailway.journal.dir=...}</li>
+     *   <li>Windows: {@code %LOCALAPPDATA%\railway-client\journal} (nếu có biến {@code LOCALAPPDATA})</li>
+     *   <li>Thư mục người dùng: fallback về {@code ~/.railway-client/journal} (hoặc {@code ~/.railway/journal} nếu đã có từ trước)</li>
+     * </ol>
+     */
+    public static Path resolveDefaultJournalDirectory() {
+        String dirProp = System.getProperty("railway.journal.dir");
+        if (dirProp != null && !dirProp.isBlank()) {
+            return Paths.get(dirProp.trim()).toAbsolutePath().normalize();
+        }
+        String localAppData = System.getenv("LOCALAPPDATA");
+        if (localAppData != null && !localAppData.isBlank()) {
+            return Paths.get(localAppData.trim(), "railway-client", "journal").toAbsolutePath().normalize();
+        }
+        String userHome = System.getProperty("user.home", ".");
+        Path legacyDir = Paths.get(userHome, ".railway", "journal").toAbsolutePath().normalize();
+        if (Files.exists(legacyDir)) {
+            return legacyDir;
+        }
+        return Paths.get(userHome, ".railway-client", "journal").toAbsolutePath().normalize();
+    }
+
+    /**
      * Khởi tạo Journal trong thư mục mặc định hoặc cấu hình hệ thống:
-     * {@code -Drailway.journal.dir=...} hoặc {@code ~/.railway/journal}.
+     * {@code -Drailway.journal.dir=...} hoặc {@code %LOCALAPPDATA%\railway-client\journal}.
      */
     public static PersistentPendingJournal createDefault() {
-        String dirProp = System.getProperty("railway.journal.dir");
-        Path dir;
-        if (dirProp != null && !dirProp.isBlank()) {
-            dir = Paths.get(dirProp.trim());
-        } else {
-            String userHome = System.getProperty("user.home", ".");
-            dir = Paths.get(userHome, ".railway", "journal");
-        }
+        Path dir = resolveDefaultJournalDirectory();
         try {
             return new PersistentPendingJournal(dir);
         } catch (IOException e) {

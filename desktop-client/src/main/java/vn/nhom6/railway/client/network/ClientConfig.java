@@ -279,12 +279,12 @@ public final class ClientConfig {
             }
         } catch (IOException ignored) {}
 
-        // 3. File client.properties đặt tại thư mục làm việc
-        Path fileInWorkDir = findFileInWorkDir("client.properties", "config/client.properties");
+        // 3. File client.properties đặt tại thư mục ứng dụng hoặc thư mục làm việc
+        Path fileInWorkDir = findExternalConfigFile("config/client.properties", "client.properties");
         if (fileInWorkDir != null) {
             try (BufferedReader reader = Files.newBufferedReader(fileInWorkDir, StandardCharsets.UTF_8)) {
                 merged.load(reader);
-                sourceDesc = "workdir:" + fileInWorkDir.toAbsolutePath();
+                sourceDesc = "external-file:" + fileInWorkDir.toAbsolutePath();
             } catch (IOException ignored) {}
         }
 
@@ -332,11 +332,11 @@ public final class ClientConfig {
 
         // Nếu profile là lan và không chỉ định file riêng biệt qua -Dclient.config, nạp client-lan.properties (TV1-D25)
         if ("lan".equalsIgnoreCase(resolvedProfile) && customConfigPath == null && (sysConfigPath == null || sysConfigPath.isBlank())) {
-            Path lanFile = findFileInWorkDir("client-lan.properties", "config/client-lan.properties");
+            Path lanFile = findExternalConfigFile("config/client-lan.properties", "client-lan.properties");
             if (lanFile != null) {
                 try (BufferedReader reader = Files.newBufferedReader(lanFile, StandardCharsets.UTF_8)) {
                     merged.load(reader);
-                    sourceDesc = "workdir-lan:" + lanFile.toAbsolutePath();
+                    sourceDesc = "external-lan:" + lanFile.toAbsolutePath();
                 } catch (IOException ignored) {}
             } else {
                 try (InputStream isLan = openClasspathResource("/config/client-lan.properties")) {
@@ -821,17 +821,59 @@ public final class ClientConfig {
         return ClientConfig.class.getResourceAsStream(resPath);
     }
 
-    private static Path findFileInWorkDir(String... candidatePaths) {
+    /**
+     * Tìm tệp cấu hình ngoài theo thứ tự ưu tiên (TASK TV1-D29):
+     * 1. Bên cạnh ứng dụng thực thi (app base directory hoặc thư mục cha nếu chạy từ app/ jar)
+     * 2. Thư mục làm việc hiện hành (cwd)
+     * 3. Thư mục cha của cwd (hỗ trợ chạy từ submodule desktop-client)
+     */
+    public static Path findExternalConfigFile(String... candidatePaths) {
+        // 1. Thử tìm bên cạnh tệp JAR / vị trí thực thi ứng dụng (Application Base Directory)
+        Path appBaseDir = getApplicationBaseDirectory();
+        if (appBaseDir != null) {
+            for (String c : candidatePaths) {
+                Path p = appBaseDir.resolve(c).normalize();
+                if (Files.exists(p) && Files.isRegularFile(p)) {
+                    return p;
+                }
+            }
+        }
+
+        // 2. Thử tìm tại thư mục làm việc hiện hành (cwd) hoặc thư mục cha
         for (String c : candidatePaths) {
             Path p = Paths.get(c);
             if (Files.exists(p) && Files.isRegularFile(p)) {
                 return p;
             }
-            // Hỗ trợ cả khi chạy từ thư mục con desktop-client
             Path parentP = Paths.get("..", c);
             if (Files.exists(parentP) && Files.isRegularFile(parentP)) {
                 return parentP;
             }
+        }
+        return null;
+    }
+
+    /**
+     * Xác định thư mục gốc của ứng dụng từ vị trí nạp class (hỗ trợ jpackage app-image và fat jar).
+     */
+    public static Path getApplicationBaseDirectory() {
+        try {
+            var codeSource = ClientConfig.class.getProtectionDomain().getCodeSource();
+            if (codeSource != null && codeSource.getLocation() != null) {
+                Path loc = Paths.get(codeSource.getLocation().toURI());
+                Path dir = Files.isRegularFile(loc) ? loc.getParent() : loc;
+                if (dir != null) {
+                    // Trong jpackage Windows app-image, jar nằm trong thư mục <app-root>/app/
+                    if (dir.getFileName() != null && "app".equalsIgnoreCase(dir.getFileName().toString())) {
+                        Path parent = dir.getParent();
+                        if (parent != null) {
+                            return parent;
+                        }
+                    }
+                    return dir;
+                }
+            }
+        } catch (Exception ignored) {
         }
         return null;
     }
