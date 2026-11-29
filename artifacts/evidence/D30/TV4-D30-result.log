@@ -1,44 +1,48 @@
-TV4-D30 Replication release review and handover
-Environment: Windows; JDK/Maven unavailable in Copilot SDK shell
+TV4-D30 result log - release review and handover
+Environment: Docker Desktop Linux containers on Windows; JDK 25.0.2; Maven 3.9.11
+Docker image: maven:3.9-eclipse-temurin-25
+Docker network: railway-dev-network
+PostgreSQL: railway-postgres-1, JDBC railway_node1
 Branch: nguyen
-Release D28 SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
-Base merge SHA: de781bb
+D28 release SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
+Base SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6
+Fix SHA: 2d8eb77
+Test SHA: 72bdd90
 
-[Release verification]
-Command: mvn -B -ntp -pl backend-node -am clean verify
-Result: NOT_RUN
-Reason: mvn not found in PATH.
+Full Raft/Election command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am test '-Drailway.requirePostgres=true' '-Dtest=vn.nhom6.railway.raft.**.*Test' '-Dsurefire.failIfNoSpecifiedTests=false'
+Tests run: 813, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
 
-Command: mvn -B -ntp -pl backend-node -am '-Dtest=RaftInvariantReviewTest,FollowerCatchupTest,PartitionReplicationTest,StaleLeaderLogTest,RaftCrashConsistencyTest,FailoverDemoTraceTest,LogReplayCoordinatorJdbcTest,JdbcRaftStorageIntegrationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
-Result: NOT_RUN
-Reason: mvn not found in PATH.
+Clean verify command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am '-Drailway.requirePostgres=true' clean verify
+Backend-node: Tests run: 1368, Failures: 0, Errors: 0, Skipped: 2
+Reactor: BUILD SUCCESS
+
+[D29 class]
+FailoverDemoTraceTest: Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
 
 [PostgreSQL]
-Docker daemon: NOT_CHECKED/NOT_AVAILABLE from shell.
-Real PG test count: NOT_RUN, 0 claims.
-Latest TV5 D28 evidence: TV5-D28-result.log reports 801 tests, 0 skipped and 5 JDBC/PG cases? D30 does not independently rerun.
-Evidence source: artifacts/evidence/D28/TV5-D28-result.log.
+Real PostgreSQL 16 container ran the Raft/Election suite.
+813 tests in the Raft/Election suite ran with 0 skipped.
+Two clean-verify skips are in booking/crash-path suite conditions; they are recorded, not removed or relabeled.
 
-[D30 demo log]
-Status: NOT_AVAILABLE
-No user-provided D30 demo log exists under artifacts/evidence/D30.
+[Demo log]
+NOT_AVAILABLE: no D30 log supplied by the user exists under artifacts/evidence/D30.
 
-[3 answers]
-3/5: majority=3/5; two nodes do not commit; three heal restores.
-Rollback suffix: only uncommitted tail is replaced; committed prefix remains.
-Crash replay: term/vote/log durable, commit knowledge reconstructed from checkpoint, no double apply.
+[TV5 D28 PG evidence]
+Source: artifacts/evidence/D28/TV5-D28-result.log
+Tests run: 801, Failures: 0, Errors: 0, Skipped: 0
+This is historical evidence and is not used to replace the new D30 run.
 
 [Open issues]
-TV4-P0-NODE-LABEL: P0, fixed, compile verification blocked.
-TV4-P1-DISK-SEED: P1, re-seed policy unresolved.
-TV2-P1-AWAIT: P1, awaitIndex timeout cancellation unresolved.
-TV5-P1-CALLBACK: P1, callback thread-safety unresolved.
-TV4-P1-NOOP: P1, condition is implemented and should be rerun.
-TV6-P0-G6: P0, physical G6 NOT_RUN.
-TV4-P1-PG-SKIP: P1, Windows/Docker PG not rerun.
-TV4-P1-D29-LABEL: P1, fixed, test not run.
-TV4-P2-DEMO: P2, D30 log NOT_AVAILABLE.
+TV4-P2-NODE-LABEL: fallback node=? remains in old test fixtures without localId; P2.
+TV4-P1-DISK-SEED: unresolved re-seed policy.
+TV2-P1-AWAIT: unresolved timeout cancellation.
+TV5-P1-CALLBACK: unresolved callback thread-safety review.
+TV4-P1-NOOP: condition lastLogIndex > commitIndex is implemented.
+TV6-P0-G6: physical G6 NOT_RUN.
+TV4-P2-DEMO: D30 demo log NOT_AVAILABLE.
 
-[Limits]
-No live cluster, Docker, PG, 5-laptop or TCP evidence produced in D30.
-No PASS label is claimed.
+[Limit]
+No 5-laptop physical kill/rejoin, live Docker 5-node process fault or G6 evidence was run.
