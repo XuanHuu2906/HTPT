@@ -32,6 +32,7 @@
 | Mã | Mô tả | Mức | Chủ sở hữu | Bằng chứng | Đề xuất | Đã sửa |
 |---|---|---|---|---|---|---|
 | TV4-P2-NODE-LABEL | Một số test harness chưa truyền localId nên commit/replay có thể log `node=?` | P2 | TV4 | Full suite/D29 log | Truyền localId ở runtime/harness cụ thể; hiện fallback là rõ ràng | Có runtime wiring cho ElectionRuntime/RaftElectionService; test fallback còn `?` |
+| TV4-P2-BACKTRACK-LABEL | Test BACKTRACK ép nextIndex và gọi coordinator trong harness, nên chỉ chứng minh dòng phát sinh chứ chưa xác minh nhãn runtime `node=<id>` | P2 | TV4 | `FailoverDemoTraceTest.d29StructuredLogsUseNodeIdsWithoutSecrets` | ElectionRuntime đã truyền localId; cần test wiring runtime riêng nếu cần xác minh nhãn production | Không |
 | TV4-P1-REPLAY-WIRING | `LogReplayCoordinator` chỉ chạy trong test; chưa được dựng ở ElectionRuntime/NodeMain | P1 | TV4/TV5 | Grep `src/main` không có constructor dùng | TV4/TV5 phối hợp wiring startup trước khi khẳng định crash replay runtime | Không |
 | TV4-P1-DISK-SEED | Chính sách re-seed/replacement follower mất disk chưa khóa | P1 | TV4/TV6 | FollowerCatchupTest 13/13 | Chốt re-seed vs replace Node | Không |
 | TV2-P1-AWAIT | `RaftApplyAdapter.awaitIndex` timeout/cancellation chưa đầy đủ | P1 | TV2 | Ghi chú D28/D29 | Thêm cancellation contract | Không |

@@ -54,6 +54,9 @@ class FailoverDemoTraceTest {
             h.runLeaderChangeWorkload();
             h.appendCommand(h.commandFor(97));
             h.appendCommand(h.commandFor(98));
+            // Ephemeral harness setup: force a nextIndex/mismatch rejection and call the real
+            // coordinator. This proves BACKTRACK is emitted, but not the runtime node label.
+            // ElectionRuntime passes localId to the coordinator; this harness does not.
             String backtrackPeer = null;
             for (String peer : Set.of("node-1", "node-2", "node-3", "node-4", "node-5")) {
                 if (!peer.equals(h.leader.id)
@@ -236,9 +239,8 @@ class FailoverDemoTraceTest {
             }
             h.network.blockPeers(isolatedPeers);
             long minorityIndex = h.appendCommand(h.commandFor(99));
-            // Each of 3 isolated peers is configured as blocked; at least 1 peer call
-            // must remain queued/dropped, with 3 isolated peers as the designed floor.
-            assertTrue(h.network.pendingCount() > 0 && isolatedPeers.size() >= 3,
+            // Count blocked/dropped peer calls, not a constant peer-set size.
+            assertTrue(h.network.pendingCount() > 0,
                     "partition must leave at least one blocked/dropped peer call");
             h.runRounds(60, "D29-4 minority");
             assertEquals(committed, h.leader.state.commitIndex());
