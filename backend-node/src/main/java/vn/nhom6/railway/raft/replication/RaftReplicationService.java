@@ -245,7 +245,7 @@ public final class RaftReplicationService {
             return;
         }
         state.advanceMatchIndex(peerId, expected);
-        LOGGER.log(Level.FINE,
+        LOGGER.log(Level.INFO,
                 "RAFT-REPL|node={0} term={1} event=ACK peer={2} matchIndex={3}",
                 new Object[]{localId, request.term(), peerId, expected});
         hooks.onMatchIndexAdvanced(peerId, expected);

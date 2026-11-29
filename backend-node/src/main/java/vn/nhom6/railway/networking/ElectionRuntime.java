@@ -321,7 +321,7 @@ public final class ElectionRuntime implements AutoCloseable {
                 localId, rpc::exchange, rpcDeadline, election::execute, deadlines, failureCallback);
 
         var tracker = new ReplicationTracker(state, remotePeers);
-        var commitAdvancer = new CommitAdvancer(state, tracker);
+        var commitAdvancer = new CommitAdvancer(state, tracker, localId);
         var availability = new WriteAvailabilityPolicy(
                 localId, state, remotePeers, tracker, commitAdvancer, freshnessWindow);
 

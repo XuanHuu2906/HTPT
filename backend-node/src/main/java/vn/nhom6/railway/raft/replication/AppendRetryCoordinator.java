@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import vn.nhom6.railway.raft.core.RaftNode;
 import vn.nhom6.railway.raft.core.RaftState;
@@ -26,6 +28,7 @@ import vn.nhom6.railway.raft.core.Role;
  * explicitly invokes {@code replicate(peerId)}.
  */
 public final class AppendRetryCoordinator {
+    private static final Logger LOGGER = Logger.getLogger(AppendRetryCoordinator.class.getName());
 
     public interface Hooks {
         void onHigherTerm(long term);
@@ -120,6 +123,11 @@ public final class AppendRetryCoordinator {
         if (!tracker.lowerNextIndex(peerId, currentNext, newNext)) {
             return;
         }
+        String nodeId = state.leaderId() == null ? "?" : state.leaderId();
+        LOGGER.log(Level.INFO,
+                "RAFT-REPL|node={0} term={1} event=BACKTRACK peer={2} nextIndex={3}->{4} matchIndex={5}",
+                new Object[]{nodeId, state.currentTerm(), peerId, currentNext, newNext,
+                        tracker.matchIndexOf(peerId)});
         backtrackAttempts.put(peerId, attempts);
         scheduleRetry(peerId, backoff.delayFor(attempts));
     }
