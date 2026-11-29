@@ -400,7 +400,8 @@ public final class ElectionRuntime implements AutoCloseable {
                         LOGGER.warning("[" + localId + "] Replication backtrack gave up for "
                                 + peerId + ": " + reason);
                     }
-                });
+                },
+                localId);
 
         this.activeReplication = replication;
         this.activeAvailability = availability;
