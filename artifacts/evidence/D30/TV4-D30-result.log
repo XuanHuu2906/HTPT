@@ -6,8 +6,10 @@ PostgreSQL: railway-postgres-1, JDBC railway_node1
 Branch: nguyen
 D28 release SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
 Base SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6
-Fix SHA: 2d8eb77
-Test SHA: 72bdd90
+Fix SHA: bca0830
+Test SHA: 0d8c6d88822de848859abefde1fea32802142cb3
+Code SHA at run: 0d8c6d88822de848859abefde1fea32802142cb3
+Run time: 2026-11-29 11:20-11:26Z
 
 Full Raft/Election command:
 docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am test '-Drailway.requirePostgres=true' '-Dtest=vn.nhom6.railway.raft.**.*Test' '-Dsurefire.failIfNoSpecifiedTests=false'
@@ -20,8 +22,9 @@ docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RA
 [INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
 [INFO] railway-distributed-system ......................... SUCCESS
 [INFO] shared ........................................................ SUCCESS
-[INFO] backend-node .................................................... SUCCESS
+[INFO] backend-node ....................................... SUCCESS [03:49 min]
 [INFO] BUILD SUCCESS
+[INFO] Total time: 04:15 min
 
 [D29 class]
 FailoverDemoTraceTest: Tests run: 6, Failures: 0, Errors: 0, Skipped: 0

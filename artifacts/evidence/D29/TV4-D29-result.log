@@ -5,8 +5,10 @@ Docker network: railway-dev-network
 PostgreSQL: railway-postgres-1, JDBC railway_node1
 Branch: nguyen
 Base merge SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6
-Fix commit: 2d8eb77
-Test commit: 72bdd90
+Fix commit: bca0830
+Test commit: 0d8c6d88822de848859abefde1fea32802142cb3
+Code SHA at run: 0d8c6d88822de848859abefde1fea32802142cb3
+Run time: 2026-11-29 11:20:45Z
 TV4-D28 freeze SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
 
 test-compile command:
@@ -15,7 +17,7 @@ Result: BUILD SUCCESS
 
 D29 test command:
 docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am '-Dtest=FailoverDemoTraceTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.758 s -- in vn.nhom6.railway.raft.replication.FailoverDemoTraceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.470 s -- in vn.nhom6.railway.raft.replication.FailoverDemoTraceTest
 [INFO] 
 [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
 [INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
@@ -57,8 +59,8 @@ durableApplied=1 commitBeforeCrash=2 replayOutcome=REPLAYED commitAfterRestart=2
 
 [D29 structured logs]
 raftMessages=46 nodeQuestionMark=6 forbiddenLabels=0 secretMatches=0
-BACKTRACK sample: INFO: RAFT-REPL|node=? term=2 event=BACKTRACK peer=node-4 nextIndex=5->4 matchIndex=3
-node=? is the explained fallback in the harness constructor; runtime ElectionRuntime passes localId. `LogReplayCoordinator` is not constructed in src/main and is not claimed as runtime-wired; it is exercised only by test code.
+BACKTRACK sample: INFO: RAFT-REPL|node=? term=2 event=BACKTRACK peer=node-1 nextIndex=5->4 matchIndex=3
+node=? is the explained fallback in the harness constructor; runtime ElectionRuntime passes localId. This test proves BACKTRACK emission and not runtime node-label wiring. `LogReplayCoordinator` is not constructed in src/main and is not claimed as runtime-wired; it is exercised only by test code.
 
 [TV6 D28 evidence]
 NOT_AVAILABLE: origin/main does not contain artifacts/evidence/D28/TV6-D28-result.log.
