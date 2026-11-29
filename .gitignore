@@ -64,3 +64,7 @@ Desktop.ini
 artifacts/evidence/D18/run-*/
 fake-cluster.port
 *.port.tmp
+
+# Packaging distributions and temporary bundle folders (TV1-D29)
+dist/
+**/dist/
