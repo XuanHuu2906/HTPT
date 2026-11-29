@@ -597,6 +597,44 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
     }
 
     /**
+     * Pre-demo readiness snapshot of this dispatcher instance (TV3-D29).
+     */
+    public record EndpointReadiness(
+            String nodeId,
+            ChannelType channelType,
+            int frozenProtocolVersion,
+            boolean leaderRouterConfigured,
+            int activeInFlightCount,
+            DispatcherMetrics metrics
+    ) {}
+
+    /**
+     * Returns an immutable pre-demo readiness snapshot without mutating in-flight state.
+     */
+    public EndpointReadiness describeEndpointReadiness() {
+        return new EndpointReadiness(
+                nodeId,
+                channelType,
+                FROZEN_PROTOCOL_VERSION,
+                leaderRouter != null,
+                activeInFlight.size(),
+                getMetrics()
+        );
+    }
+
+    /**
+     * Validates that a bind host string is suitable for LAN/Dev socket binding
+     * (e.g. {@code 0.0.0.0}, {@code 127.0.0.1}, or a non-blank IPv4/hostname without whitespace).
+     */
+    public static boolean isValidLanBindAddress(String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String trimmed = host.strip();
+        return !trimmed.contains(" ") && !trimmed.contains("\t") && !trimmed.contains("\n");
+    }
+
+    /**
      * Returns an immutable per-node telemetry snapshot of dispatched, rejected, failed, dropped,
      * and peak concurrent in-flight requests.
      */
