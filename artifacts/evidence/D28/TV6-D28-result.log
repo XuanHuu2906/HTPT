@@ -1,0 +1,350 @@
+TV6-D28 — G7 freeze checker + baseline verification riêng
+Recorded: 2026-11-29 (Asia/Saigon). Owner: TV6 Trần Hoàng Đạt.
+Scope: scripts/g7-freeze-check.ps1; artifacts/evidence/D28/TV6-D28-result.log ONLY.
+Rules read: AGENTS.md, .agents/rules/agent_self_rules.md, SPEC-00/01/02/03/07/08; related D28 schema/network freeze notes.
+Reference: SPEC-01 AC01–AC10; SPEC-07 acceptance gates; SPEC-08 deployment/freeze. No TCP/SQL/Raft contract changed.
+Submission HEAD: ca38d25e617c8a567de9deba3f718d0501511ec9 (branch dat).
+Frozen production candidate D27: 47f209fa068a1f569abcf5f0edca99213bd1690d.
+Candidate tested in a separate clean detached worktree under TEMP, not the working repository.
+D27 acceptance harness overlay and CSV are checked separately from production source, with hashes below.
+
+NGHIỆM THU RIÊNG TV6-D28:
+- ĐẠT: đã tạo runner và chạy 21 self-test thực tế, actual exit=0.
+- ĐẠT: đã chạy full reactor mvn -B -ntp verify trên snapshot D27; actual Maven exit=0.
+  Fresh Surefire: 182 reports, 1766 test cases INCLUDING 180 skipped; 1586 not skipped; errors/failures=0.
+  Không tính 180 skipped là PASS; unit/fixture tests không thay thế nghiệm thu cụm thật.
+- ĐẠT: checker phát hiện blocker và trả actual exit=1 cho lần baseline verify này.
+  Exit 1 ở đây là kết quả checklist KHÔNG ĐẠT, không phải Maven build lỗi hay runner tự lỗi.
+- ĐẠT: negative controls: không chạy build -> exit=2; sai candidate -> exit=1.
+- KHÔNG ĐẠT — freeze checklist baseline: Maven tests ghi lại 4 CSV evidence đã tracked trong checkout tạm.
+  Source HEAD không đổi; các dòng evidence dùng UUID khác sau test, không phải lỗi compile.
+  Owner phối hợp: TV1 (test outputs), TV6 (freeze policy). Cần tách output test sang thư mục riêng
+  hoặc thống nhất chính sách freeze evidence trước khi chạy lại; task này không sửa file của TV1.
+- KHÔNG ĐẠT — release G7: chưa có hồ sơ duyệt PR TV1–TV5-D28 cho candidate.
+- KHÔNG ĐẠT — release G7: chưa có hồ sơ nghiệm thu LAN G6 thật trên các laptop cho candidate.
+- KHÔNG ĐẠT — đóng hồi quy D27-P0-DOCKER-REJOIN-CATCHUP:
+  D27 RETEST ghi 10 PASS nhưng AC05 có CONDITIONAL_REGRESSION_NOT_CLOSED.
+  AC05 retest chưa tái tạo điều kiện peer-IP churn của lần baseline FAIL; không tự đóng P0.
+  Owner: TV3/TV4; TV2/TV5 phối hợp. TV6 giữ blocker và thu lại evidence sau fix.
+G7 tổng: KHÔNG ĐẠT / CHƯA ĐỦ ĐIỀU KIỆN TAG. Không tạo release tag, không push/merge PR.
+Không chạy lại physical LAN, fault injection, Docker/SQL hay AC01–AC10 thật trong task D28 này.
+D27 10 PASS là kiểm tra lại dữ liệu đã ghi, không phải 10 lần chạy mới ở D28.
+
+EXIT CONTRACT:
+0: SelfTest PASS hoặc toàn bộ checklist được cung cấp đạt; script không tạo tag kể cả exit 0.
+1: lỗi input/build/integrity hoặc source thay đổi khi verify.
+2: thiếu build/evidence/review/G6 hoặc còn conditional blocker.
+ApprovalsPath là receipt offline có candidate/hash/evidence/reviewer; không tự xác thực approval GitHub.
+Không suy ra approval từ merge commit, không dùng cờ local để thay review thật.
+
+COMMANDS ACTUALLY EXECUTED (PowerShell, Windows; paths expanded in raw output):
+1. powershell.exe -NoProfile -NonInteractive -File scripts/g7-freeze-check.ps1 -Mode SelfTest -OutputDirectory "$env:TEMP\railway-tv6-d28\selftest"
+   Observed actual process exit: 0.
+2. powershell.exe -NoProfile -NonInteractive -File scripts/g7-freeze-check.ps1 -SourcePath "$env:TEMP\railway-tv6-d28\snapshot-d27" -CandidateRevision 47f209fa068a1f569abcf5f0edca99213bd1690d -Build -MavenPath "$env:TEMP\railway-monitor-tools\apache-maven-3.9.11\bin\mvn.cmd" -JavaHome 'C:\Users\dattr\.vscode\extensions\redhat.java-1.58.0-win32-x64\jre\25.0.4.1-win32-x86_64' -OutputDirectory "$env:TEMP\railway-tv6-d28\baseline-verify"
+   Observed actual process exit: 1; underlying Maven exit: 0.
+3. Same source/candidate, omit -Build, output "$env:TEMP\railway-tv6-d28\no-build".
+   Observed actual process exit: 2.
+4. Same source, CandidateRevision 808e3104616e19fd0281575cb6f5a98501801d95, output "$env:TEMP\railway-tv6-d28\wrong-candidate".
+   Observed actual process exit: 1; build not invoked.
+
+LOG RETENTION:
+Below retains actual checker output, self-tests, Maven test summaries, source diff and blocker owners.
+Verbose Maven fixture traces are omitted here; full local log path/hash recorded below.
+The submitted evidence includes the meaningful results, not only links to temporary files.
+
+===== ACTUAL CHECKER OUTPUT: selftest =====
+2026-11-29T14:04:20.0960131Z TV6-D28 mode=SelfTest; checkerSHA256=5D57813D7997B95276F584533F9B270EE1A0AC680C6D336C035792F30FEAC921; NO_TAG_CREATION
+2026-11-29T14:04:20.2054044Z SELFTEST PASS complete real-mode schema (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.2236592Z SELFTEST PASS missing AC (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.2452412Z SELFTEST PASS duplicate AC (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.3044024Z SELFTEST PASS newer incomplete blocks older PASS (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.3264277Z SELFTEST PASS latest FAIL (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.3539546Z SELFTEST PASS 10 PASS never hides conditional regression (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.3702015Z SELFTEST PASS fake cannot replace real matrix (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.3861976Z SELFTEST PASS stale candidate (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4029100Z SELFTEST PASS mixed candidate in run (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4198876Z SELFTEST PASS mixed harness in run (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4383264Z SELFTEST PASS empty actual (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4533250Z SELFTEST PASS invalid chronology (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4688367Z SELFTEST PASS status acceptance disagreement (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.4863430Z SELFTEST PASS old failure superseded by matching new run (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.5183750Z SELFTEST PASS real CSV quoted multiline roundtrip (synthetic fixture, not acceptance)
+2026-11-29T14:04:20.5504017Z SELFTEST PASS count=21; all data synthetic; build, owner reviews, G6 and G7 NOT_RUN in SelfTest
+2026-11-29T14:04:20.5519005Z FINAL mode=SelfTest exit=0; baseline/script verification is separate from G7. Any FAIL/BLOCKED means G7 KHONG_DAT; no release tag was created.
+
+
+===== ACTUAL CHECKER OUTPUT: baseline-verify =====
+2026-11-29T14:04:59.8095082Z TV6-D28 mode=Verify; checkerSHA256=5D57813D7997B95276F584533F9B270EE1A0AC680C6D336C035792F30FEAC921; NO_TAG_CREATION
+2026-11-29T14:04:59.8836950Z CANDIDATE=47f209fa068a1f569abcf5f0edca99213bd1690d SOURCE=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\snapshot-d27 EVIDENCE=D:\HTPT\artifacts\evidence\D27\acceptance-results.csv
+2026-11-29T14:05:03.5625198Z SOURCE_CLEAN DAT status=PASS owner=TV6 reason=Tracked/untracked source clean before build
+2026-11-29T14:05:03.5665050Z SOURCE_FILE pom.xml SHA256=4E917D1BD50333F49F43E632F7325D80AF94AE63CDE4FB8BD9C777E7C7F447D6
+2026-11-29T14:05:03.5705195Z SOURCE_FILE docs/specs/03-CONTRACTS.md SHA256=F05A0B050065EE21FD5BB15ADC291EAFB1B6B2A00B533DD77DC5AA3832EC579B
+2026-11-29T14:05:03.5740189Z SOURCE_FILE docs/specs/04-RAFT.md SHA256=DE20AD2D1638A4859778752F4AD18C928CB6E6D3A8AB00081732028B159F764C
+2026-11-29T14:05:03.5971458Z SOURCE_FILE docs/specs/05-BOOKING-DATABASE.md SHA256=581AB6FE2BBE8B97CE7FC9A6717F7E6312279902FD99DA3CA3C314EFDE167903
+2026-11-29T14:05:03.6098809Z SOURCE_FILE database/migration/V1__schema.sql SHA256=3920B42F43E0DEA214A6FC0403ADAB8DAF52722F7EC54C62F6F7AC3983417C01
+2026-11-29T14:05:03.6215153Z SOURCE_FILE database/migration/V2__seed.sql SHA256=98376C6DCE2946A1B6A404DE5ACB239212EF05C2336D039E966FEDC9C7B4E3B1
+2026-11-29T14:05:03.6353109Z SOURCE_FILE docker/lan.yml SHA256=8A43E8CF553D4BFCE857CA991835E9C5EAC4955D0557B1D2C00896640B1D8234
+2026-11-29T14:05:03.6533164Z ACCEPTANCE_CSV_SHA256=E01C0AD7279D9372F84E20DDEEC52B0AE47387CAEE8E143D535A0AEA066DA31B
+2026-11-29T14:05:03.6583393Z TRUSTED_D27_HARNESS_OVERLAY_SHA256=c13f2ea5d9f0c4f7e9f59fd83e09b4c613ce0a2dc687561525ece69ddc72c7ab (separate from production candidate source)
+2026-11-29T14:05:04.1729115Z MATRIX_INTEGRITY DAT status=PASS owner=TV6 reason=CSV parsed rows=55; candidate/date/status/owner metadata checked
+2026-11-29T14:05:04.1788963Z SELECTED_RUN=16fe3d8f-c08c-4f66-ba1e-80ad4a1c9f18 count=10
+2026-11-29T14:05:04.1799027Z CASE AC01 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:42:25.873971100Z
+2026-11-29T14:05:04.1809034Z CASE AC02 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:42:56.699346300Z
+2026-11-29T14:05:04.1819481Z CASE AC03 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:43:27.941588Z
+2026-11-29T14:05:04.1829047Z CASE AC04 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:44:18.755893100Z
+2026-11-29T14:05:04.1844037Z CASE AC05 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:44:57.993919600Z
+2026-11-29T14:05:04.1854032Z CASE AC06 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:45:45.084912Z
+2026-11-29T14:05:04.1864054Z CASE AC07 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:46:22.415044200Z
+2026-11-29T14:05:04.1874104Z CASE AC08 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:46:59.093771800Z
+2026-11-29T14:05:04.1884164Z CASE AC09 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:47:50.427895200Z
+2026-11-29T14:05:04.1894186Z CASE AC10 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:48:21.816943Z
+2026-11-29T14:05:04.1924180Z ACCEPTANCE_BLOCKER KHONG_DAT status=BLOCKED owner=TV3/TV4 (conditional regression), TV6 (evidence) reason=AC05: D27-P0-DOCKER-REJOIN-CATCHUP condition not closed; owner TV3/TV4
+2026-11-29T14:05:04.1939183Z D27_RECORDED_ACCEPTANCE DAT status=PASS owner=TV6 reason=Selected candidate recorded 10/10 real Docker cases; conditional blockers are kept separately; NOT physical LAN acceptance
+2026-11-29T14:05:04.2554375Z JAVA=openjdk version "25.0.4.1" 2026-08-18 LTS
+OpenJDK Runtime Environment Temurin-25.0.4.1+1 (build 25.0.4.1+1-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.4.1+1 (build 25.0.4.1+1-LTS, mixed mode, sharing)
+2026-11-29T14:05:04.2773548Z COMMAND cwd=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\snapshot-d27 : C:\Users\dattr\AppData\Local\Temp\railway-monitor-tools\apache-maven-3.9.11\bin\mvn.cmd -B -ntp verify
+2026-11-29T14:07:21.0970695Z BUILD_ACTUAL_EXIT=0 log=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\baseline-verify\maven-verify.log
+2026-11-29T14:07:21.1501456Z MAVEN_RAW_BEGIN
+[Verbose Maven output omitted; selected actual summaries below.]
+MAVEN_RAW_END
+2026-11-29T14:07:22.3711783Z ARTIFACT module=shared SHA256=B9C37E4233CC2037CF6A9013272229320A7B66BA4384A32B46CC9DD16DEF8B74
+2026-11-29T14:07:23.9971453Z ARTIFACT module=backend-node SHA256=D49A7A211768208CFC67A6BB3D5ABAF8D2319DF345B9CFDB9CCEE52002C99743
+2026-11-29T14:07:24.3982517Z ARTIFACT module=desktop-client SHA256=6B570A190AF8D34BBF06F38A65B6187C4F081D41EBA937167510A02BADFE9C67
+2026-11-29T14:07:24.5904159Z ARTIFACT module=desktop-monitor SHA256=BBDB36249F0295FC090B7A0990297AD45B96818203E9F687C2709C30101213F7
+2026-11-29T14:07:24.6709872Z ARTIFACT module=integration-tests SHA256=7FEA03264AF63DEAC0F8B407CF763D673B5B3FB3C8D955C1447700011BF9A00C
+2026-11-29T14:07:24.6744872Z D27_BUILD_VERIFY DAT status=PASS owner=TV6 reason=mvn verify exit=0; freshReports=182 tests=1766 skipped=180 errorsFailures=0; five JAR hashes recorded; skipped/live tests NOT claimed
+2026-11-29T14:07:24.7171268Z SOURCE_AFTER_BUILD KHONG_DAT status=FAIL owner=TV6 reason=Source changed during verification
+2026-11-29T14:07:24.7226630Z D28_PR_REVIEWS KHONG_DAT status=BLOCKED owner=TV1-TV5, truong nhom reason=Thieu bien ban duyet PR TV1-TV5-D28 cho dung candidate; merge commit/docs khong thay the approval
+2026-11-29T14:07:24.7241913Z G6_REAL_ACCEPTANCE KHONG_DAT status=BLOCKED owner=Ca nhom reason=Chua co minh chung nghiem thu LAN 6 laptop cho candidate; KHONG DAT G7
+2026-11-29T14:07:24.7277277Z FINAL mode=Verify exit=1; baseline/script verification is separate from G7. Any FAIL/BLOCKED means G7 KHONG_DAT; no release tag was created.
+
+
+===== ACTUAL CHECKER OUTPUT: no-build =====
+2026-11-29T14:07:12.1128537Z TV6-D28 mode=Verify; checkerSHA256=5D57813D7997B95276F584533F9B270EE1A0AC680C6D336C035792F30FEAC921; NO_TAG_CREATION
+2026-11-29T14:07:12.1617711Z CANDIDATE=47f209fa068a1f569abcf5f0edca99213bd1690d SOURCE=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\snapshot-d27 EVIDENCE=D:\HTPT\artifacts\evidence\D27\acceptance-results.csv
+2026-11-29T14:07:12.2663444Z SOURCE_CLEAN KHONG_DAT status=BLOCKED owner=TV6 reason=Snapshot has local changes: M artifacts/evidence/D22/TV1-D22-requestid-trace.csv
+ M artifacts/evidence/D26/TV1-D26-ui-timeline.csv
+ M artifacts/evidence/D27/TV1-D27-regression-results.csv
+2026-11-29T14:07:12.2693518Z SOURCE_FILE pom.xml SHA256=4E917D1BD50333F49F43E632F7325D80AF94AE63CDE4FB8BD9C777E7C7F447D6
+2026-11-29T14:07:12.2718594Z SOURCE_FILE docs/specs/03-CONTRACTS.md SHA256=F05A0B050065EE21FD5BB15ADC291EAFB1B6B2A00B533DD77DC5AA3832EC579B
+2026-11-29T14:07:12.2738597Z SOURCE_FILE docs/specs/04-RAFT.md SHA256=DE20AD2D1638A4859778752F4AD18C928CB6E6D3A8AB00081732028B159F764C
+2026-11-29T14:07:12.2758671Z SOURCE_FILE docs/specs/05-BOOKING-DATABASE.md SHA256=581AB6FE2BBE8B97CE7FC9A6717F7E6312279902FD99DA3CA3C314EFDE167903
+2026-11-29T14:07:12.2783767Z SOURCE_FILE database/migration/V1__schema.sql SHA256=3920B42F43E0DEA214A6FC0403ADAB8DAF52722F7EC54C62F6F7AC3983417C01
+2026-11-29T14:07:12.2803752Z SOURCE_FILE database/migration/V2__seed.sql SHA256=98376C6DCE2946A1B6A404DE5ACB239212EF05C2336D039E966FEDC9C7B4E3B1
+2026-11-29T14:07:12.2823774Z SOURCE_FILE docker/lan.yml SHA256=8A43E8CF553D4BFCE857CA991835E9C5EAC4955D0557B1D2C00896640B1D8234
+2026-11-29T14:07:12.2973881Z ACCEPTANCE_CSV_SHA256=E01C0AD7279D9372F84E20DDEEC52B0AE47387CAEE8E143D535A0AEA066DA31B
+2026-11-29T14:07:12.3008971Z TRUSTED_D27_HARNESS_OVERLAY_SHA256=c13f2ea5d9f0c4f7e9f59fd83e09b4c613ce0a2dc687561525ece69ddc72c7ab (separate from production candidate source)
+2026-11-29T14:07:12.6232062Z MATRIX_INTEGRITY DAT status=PASS owner=TV6 reason=CSV parsed rows=55; candidate/date/status/owner metadata checked
+2026-11-29T14:07:12.6251830Z SELECTED_RUN=16fe3d8f-c08c-4f66-ba1e-80ad4a1c9f18 count=10
+2026-11-29T14:07:12.6262001Z CASE AC01 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:42:25.873971100Z
+2026-11-29T14:07:12.6262001Z CASE AC02 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:42:56.699346300Z
+2026-11-29T14:07:12.6262001Z CASE AC03 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:43:27.941588Z
+2026-11-29T14:07:12.6272477Z CASE AC04 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:44:18.755893100Z
+2026-11-29T14:07:12.6277537Z CASE AC05 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:44:57.993919600Z
+2026-11-29T14:07:12.6282533Z CASE AC06 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:45:45.084912Z
+2026-11-29T14:07:12.6287707Z CASE AC07 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:46:22.415044200Z
+2026-11-29T14:07:12.6292700Z CASE AC08 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:46:59.093771800Z
+2026-11-29T14:07:12.6297558Z CASE AC09 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:47:50.427895200Z
+2026-11-29T14:07:12.6302552Z CASE AC10 status=PASS phase=RETEST candidate=47f209fa068a1f569abcf5f0edca99213bd1690d PR=#141,#142,#144,#145,#146 (integrated D27 snapshot) finished=2026-11-29T12:48:21.816943Z
+2026-11-29T14:07:12.6317961Z ACCEPTANCE_BLOCKER KHONG_DAT status=BLOCKED owner=TV3/TV4 (conditional regression), TV6 (evidence) reason=AC05: D27-P0-DOCKER-REJOIN-CATCHUP condition not closed; owner TV3/TV4
+2026-11-29T14:07:12.6322834Z D27_RECORDED_ACCEPTANCE DAT status=PASS owner=TV6 reason=Selected candidate recorded 10/10 real Docker cases; conditional blockers are kept separately; NOT physical LAN acceptance
+2026-11-29T14:07:12.6391443Z D27_BUILD_VERIFY KHONG_DAT status=BLOCKED owner=TV6 reason=Build NOT_RUN; rerun with -Build, MavenPath and compatible JavaHome
+2026-11-29T14:07:12.7027993Z SOURCE_AFTER_BUILD DAT status=PASS owner=TV6 reason=Candidate and source status unchanged by verification
+2026-11-29T14:07:12.7058166Z D28_PR_REVIEWS KHONG_DAT status=BLOCKED owner=TV1-TV5, truong nhom reason=Thieu bien ban duyet PR TV1-TV5-D28 cho dung candidate; merge commit/docs khong thay the approval
+2026-11-29T14:07:12.7063255Z G6_REAL_ACCEPTANCE KHONG_DAT status=BLOCKED owner=Ca nhom reason=Chua co minh chung nghiem thu LAN 6 laptop cho candidate; KHONG DAT G7
+2026-11-29T14:07:12.7088347Z FINAL mode=Verify exit=2; baseline/script verification is separate from G7. Any FAIL/BLOCKED means G7 KHONG_DAT; no release tag was created.
+
+
+===== ACTUAL CHECKER OUTPUT: wrong-candidate =====
+2026-11-29T14:07:13.0963669Z TV6-D28 mode=Verify; checkerSHA256=5D57813D7997B95276F584533F9B270EE1A0AC680C6D336C035792F30FEAC921; NO_TAG_CREATION
+2026-11-29T14:07:13.1519686Z CANDIDATE=808e3104616e19fd0281575cb6f5a98501801d95 SOURCE=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\snapshot-d27 EVIDENCE=D:\HTPT\artifacts\evidence\D27\acceptance-results.csv
+2026-11-29T14:07:13.1725997Z CHECKER_INPUT_OR_RUNTIME KHONG_DAT status=FAIL owner=TV6 reason=Source HEAD does not match CandidateRevision
+2026-11-29T14:07:13.1735991Z FINAL mode=Verify exit=1; baseline/script verification is separate from G7. Any FAIL/BLOCKED means G7 KHONG_DAT; no release tag was created.
+
+
+===== ACTUAL MAVEN SUMMARY =====
+FullLocalLog=C:\Users\dattr\AppData\Local\Temp\railway-tv6-d28\baseline-verify\maven-verify.log SHA256=72E9C077E88E9EAFE39C42D79356BC24A1EB30394CC9EA320B0FE5739E0B5E10
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.261 s -- in vn.nhom6.railway.protocol.dto.NodeStatusDtoTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.064 s -- in vn.nhom6.railway.protocol.GetRequestResultDtoTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in vn.nhom6.railway.protocol.MessageCodecNegativeTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.069 s -- in vn.nhom6.railway.protocol.MessageEnvelopeTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.051 s -- in vn.nhom6.railway.protocol.PayloadDtoTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in vn.nhom6.railway.protocol.ProtocolContractTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in vn.nhom6.railway.protocol.RaftResponseDtoTest
+[INFO] Tests run: 38, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.064 s -- in vn.nhom6.railway.booking.BookingCommandTest$NameBoundaryWithUnicode
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in vn.nhom6.railway.booking.BookingCommandTest$ApplyResultInvalidCombinations
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in vn.nhom6.railway.booking.BookingCommandTest$RejectedVsUnknown
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in vn.nhom6.railway.booking.BookingCommandTest$ApplyResultCancelFactory
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in vn.nhom6.railway.booking.BookingCommandTest$ApplyResultBookFactory
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.booking.BookingCommandTest$NoOpTests
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in vn.nhom6.railway.booking.BookingCommandTest$CancelTicketTests
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.093 s -- in vn.nhom6.railway.booking.BookingCommandTest$BookTicketInvalid
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in vn.nhom6.railway.booking.BookingCommandTest$BookTicketValid
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.285 s -- in vn.nhom6.railway.booking.BookingCommandTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.115 s -- in vn.nhom6.railway.booking.BookingRaftContractTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$CancelBasic
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$Determinism
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$OrderingViolation
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$NoOpTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$ReplayRequestIdDifferentIntent
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$ReplayRequestIdSameIntent
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$BookDuplicate
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$BookAvailable
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in vn.nhom6.railway.booking.BookingStateMachineTest$Init
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in vn.nhom6.railway.booking.BookingStateMachineTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in vn.nhom6.railway.booking.CancelTest$StateMachineTests
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in vn.nhom6.railway.booking.CancelTest$CancelBookingCommandValidationTests
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s -- in vn.nhom6.railway.booking.CancelTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.031 s -- in vn.nhom6.railway.booking.GetRequestResultHandlerTest$InMemoryTests
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.044 s -- in vn.nhom6.railway.booking.GetRequestResultHandlerTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in vn.nhom6.railway.booking.PersistenceRestartTest$GroupA_IsolatedConsistencyTests
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in vn.nhom6.railway.booking.PersistenceRestartTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.084 s -- in vn.nhom6.railway.networking.AppendEntriesRpcHandlerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.140 s -- in vn.nhom6.railway.networking.BookingTcpIntegrationTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in vn.nhom6.railway.networking.BookTicketHandlerTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.319 s -- in vn.nhom6.railway.networking.ConnectionManagerTcpIntegrationTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.550 s -- in vn.nhom6.railway.networking.ConnectionManagerTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in vn.nhom6.railway.networking.ErrorReplyFactoryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.013 s -- in vn.nhom6.railway.networking.FiveNodeTcpConsensusIntegrationTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in vn.nhom6.railway.networking.FramingTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in vn.nhom6.railway.networking.GetSeatsHandlerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.074 s -- in vn.nhom6.railway.networking.LanConfigPreflightTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in vn.nhom6.railway.networking.LanConnectivityCheckScriptTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.086 s -- in vn.nhom6.railway.networking.LanLivePreflightAndIsolationTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.092 s -- in vn.nhom6.railway.networking.LeaderRedirectionTcpIntegrationTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in vn.nhom6.railway.networking.LeaderRouterTest
+[INFO] Tests run: 28, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.061 s -- in vn.nhom6.railway.networking.MessageDispatcherTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.515 s -- in vn.nhom6.railway.networking.NodeMainTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in vn.nhom6.railway.networking.NodeStatusHandlerTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in vn.nhom6.railway.networking.NodeStatusTcpIntegrationTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.195 s -- in vn.nhom6.railway.networking.PeerConnectionManagerTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.57 s -- in vn.nhom6.railway.networking.ProtocolFuzzAndConcurrencyRegressionTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.055 s -- in vn.nhom6.railway.networking.RaftRpcServerHandlersTcpIntegrationTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.713 s -- in vn.nhom6.railway.networking.RaftRpcTcpIntegrationTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in vn.nhom6.railway.networking.RequestVoteRpcHandlerTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in vn.nhom6.railway.networking.ResponseMapperTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.networking.RetryPolicyTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in vn.nhom6.railway.networking.RpcCorrelationRegistryTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.307 s -- in vn.nhom6.railway.networking.TcpClusterSmokeTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.635 s -- in vn.nhom6.railway.networking.TcpLoadTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.194 s -- in vn.nhom6.railway.networking.TcpPacketLossTimeoutIntegrationTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.870 s -- in vn.nhom6.railway.networking.TcpServerClientTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.177 s -- in vn.nhom6.railway.networking.TcpSingleNodeProtocolTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.874 s -- in vn.nhom6.railway.networking.TestNetworkFilterTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in vn.nhom6.railway.raft.core.RaftCoreContractTest
+[INFO] Tests run: 54, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in vn.nhom6.railway.raft.core.RaftCoreModelTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.052 s -- in vn.nhom6.railway.raft.core.RaftStateMachineApplierTest
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.108 s -- in vn.nhom6.railway.raft.core.RaftTransportAdapterTest
+[INFO] Tests run: 28, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in vn.nhom6.railway.raft.election.ElectionCoreContractTest
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.474 s -- in vn.nhom6.railway.raft.election.ElectionRestartTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.243 s -- in vn.nhom6.railway.raft.election.ElectionSafetyReviewTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in vn.nhom6.railway.raft.election.ElectionSimulationTest
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.027 s -- in vn.nhom6.railway.raft.election.ElectionTest
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in vn.nhom6.railway.raft.election.ElectionTimeoutPolicyTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in vn.nhom6.railway.raft.election.HeartbeatStateCoordinatorTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in vn.nhom6.railway.raft.election.LeaderFailoverTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in vn.nhom6.railway.raft.election.LeaderHeartbeatSchedulerTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in vn.nhom6.railway.raft.election.LeadershipGuardTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in vn.nhom6.railway.raft.election.MinorityWriteSafetyTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.089 s -- in vn.nhom6.railway.raft.election.NetworkPartitionElectionTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.625 s -- in vn.nhom6.railway.raft.election.PersistentElectionRuntimeTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.356 s -- in vn.nhom6.railway.raft.election.RaftElectionComponentTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in vn.nhom6.railway.raft.election.RaftElectionFivePeerFakeNetworkTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.244 s -- in vn.nhom6.railway.raft.election.RaftElectionLanTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in vn.nhom6.railway.raft.election.RaftElectionServiceTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.746 s -- in vn.nhom6.railway.raft.election.RejoinTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in vn.nhom6.railway.raft.election.SplitVoteTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.844 s -- in vn.nhom6.railway.raft.election.StepDownTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in vn.nhom6.railway.raft.election.TimerTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in vn.nhom6.railway.raft.election.VotePersistenceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.321 s -- in vn.nhom6.railway.raft.election.VoteRpcAdapterTest
+[INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in vn.nhom6.railway.raft.election.VoteRulesTest
+[INFO] Tests run: 41, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.051 s -- in vn.nhom6.railway.raft.election.VoteSafetyTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in vn.nhom6.railway.raft.election.WriteAvailabilityPolicyTest
+[INFO] Tests run: 56, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s -- in vn.nhom6.railway.raft.replication.AppendEntriesHandlerTest$NetworkScenarioTests
+[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in vn.nhom6.railway.raft.replication.AppendEntriesHandlerTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.071 s -- in vn.nhom6.railway.raft.replication.AppendRetryCoordinatorTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.071 s -- in vn.nhom6.railway.raft.replication.CommitPropagationTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.046 s -- in vn.nhom6.railway.raft.replication.CommitSafetyTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in vn.nhom6.railway.raft.replication.ConflictTests
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in vn.nhom6.railway.raft.replication.FivePeerReplicationSafetyTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.27 s -- in vn.nhom6.railway.raft.replication.FollowerCatchupTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in vn.nhom6.railway.raft.replication.LogConflictResolverTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.223 s -- in vn.nhom6.railway.raft.replication.LogReplayCoordinatorTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.182 s -- in vn.nhom6.railway.raft.replication.PartitionReplicationTest
+[INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in vn.nhom6.railway.raft.replication.PersistenceAckTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in vn.nhom6.railway.raft.replication.RaftLogTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.062 s -- in vn.nhom6.railway.raft.replication.RaftReadBarrierTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in vn.nhom6.railway.raft.replication.RaftReplicationServiceTest
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in vn.nhom6.railway.raft.replication.RaftStorageAdapterTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.827 s -- in vn.nhom6.railway.raft.replication.ReplicationCommitInvariantSuiteTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in vn.nhom6.railway.raft.replication.ReplicationTrackerTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.587 s -- in vn.nhom6.railway.raft.replication.StaleLeaderLogTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in vn.nhom6.railway.raft.replication.TransportToFollowerRoundTripTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in vn.nhom6.railway.client.BookingFormValidatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in vn.nhom6.railway.client.ClientLanConfigTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.609 s -- in vn.nhom6.railway.client.controller.PendingRequestRetryUiEvidenceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.228 s -- in vn.nhom6.railway.client.controller.TicketLookupUiEvidenceTest
+[INFO] Tests run: 21, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s -- in vn.nhom6.railway.client.ErrorPresentationMapperTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in vn.nhom6.railway.client.LanFaultObserverTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in vn.nhom6.railway.client.MockBookingServiceTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.378 s -- in vn.nhom6.railway.client.MockUiFlowTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.171 s -- in vn.nhom6.railway.client.network.MockBookingClientTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.628 s -- in vn.nhom6.railway.client.SeatsRefreshServiceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in vn.nhom6.railway.client.smoke.SingleNodeSmokeTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.116 s -- in vn.nhom6.railway.client.viewmodel.BookingViewModelTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in vn.nhom6.railway.client.viewmodel.SeatViewModelTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in vn.nhom6.railway.client.viewmodel.TicketViewModelTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.190 s -- in vn.nhom6.railway.monitor.MonitorEventLogTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.520 s -- in vn.nhom6.railway.monitor.TcpNodeStatusAdapterTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.233 s -- in vn.nhom6.railway.tests.Node1DatabaseIntegrationTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.324 s -- in vn.nhom6.railway.tests.ReadBarrierAndRetryTest
+[INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
+[INFO] railway-distributed-system ......................... SUCCESS [  0.001 s]
+[INFO] shared ............................................. SUCCESS [  5.670 s]
+[INFO] backend-node ....................................... SUCCESS [01:31 min]
+[INFO] desktop-client ..................................... SUCCESS [ 32.126 s]
+[INFO] desktop-monitor .................................... SUCCESS [  1.940 s]
+[INFO] integration-tests .................................. SUCCESS [  3.849 s]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  02:15 min
+[INFO] Finished at: 2026-11-29T21:07:20+07:00
+
+===== ACTUAL POST-BUILD GIT STATUS/DIFF =====
+47f209fa068a1f569abcf5f0edca99213bd1690d
+
+ M artifacts/evidence/D22/TV1-D22-requestid-trace.csv
+ M artifacts/evidence/D24/TV1-D24-lookup-trace.csv
+ M artifacts/evidence/D26/TV1-D26-ui-timeline.csv
+ M artifacts/evidence/D27/TV1-D27-regression-results.csv
+
+27	27	artifacts/evidence/D22/TV1-D22-requestid-trace.csv
+6	6	artifacts/evidence/D24/TV1-D24-lookup-trace.csv
+4	4	artifacts/evidence/D26/TV1-D26-ui-timeline.csv
+27	27	artifacts/evidence/D27/TV1-D27-regression-results.csv
+
+diff --git a/artifacts/evidence/D24/TV1-D24-lookup-trace.csv b/artifacts/evidence/D24/TV1-D24-lookup-trace.csv
+index 9a3cf31..2eab28b 100644
+--- a/artifacts/evidence/D24/TV1-D24-lookup-trace.csv
++++ b/artifacts/evidence/D24/TV1-D24-lookup-trace.csv
+@@ -1,7 +1,7 @@
+ test_case,attempt,step,request_id,message_id,trip_id,seat_id,passenger_name,expected_outcome,actual_status,comment
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-SENT-0043667f-f7a9-493c-8ae2-3ea4b09fa187,89b6f2a8-5824-48c4-9bcf-1136827d4a3d,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-REJECT-0c03dbfe-a333-432d-9c48-9cb0166e65ee,0909760b-2d1e-4e0e-b757-a045bc4e5733,-,-,"-",APPLIED_REJECTED,APPLIED_REJECTED,"Custom result resolved from test setup"
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-REDIRECT-7fdf80c7-925b-4c4a-9fad-b784b9e801ec,00165f1a-aab3-4d47-8fc4-0d47367cdd25,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-SUCCESS-c2fd35df-5afd-432b-8615-eec9ae844361,59390068-244b-4c65-9323-6d0882cbd7fd,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-RESOLVE-a132df63-107c-4387-bad3-137bee41a3b2,0b46cc80-7042-4044-b8d0-12994ac1712c,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
+-DEFAULT,1,GET_REQUEST_RESULT,REQ-PENDING-08220f22-85d7-4bd2-8acd-f5fb036bfe5d,0856293d-d1a9-42e3-8e6b-ed6f5e7adde5,-,-,"-",PENDING,PENDING,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-SENT-294c1698-833f-4254-87b1-90e5f0c765f4,ebba6f85-234a-4101-89d2-45b36b96ed9c,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-REJECT-95921d91-904c-42d7-9fea-342699491669,1ad172dc-34c1-4258-b7f9-645f13d1edaa,-,-,"-",APPLIED_REJECTED,APPLIED_REJECTED,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-REDIRECT-e5c02912-1fac-478b-8aa0-71cf606a506b,17aec6ad-a5ad-4459-96da-7a06fcd07557,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-SUCCESS-42b0e6cc-4acd-42f3-8314-5d9ba209d70b,77ae6cbc-4db5-47da-be62-baf8ff3e5b2b,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-RESOLVE-4cad4a39-ec2d-42a1-a88e-04e6cdf0c911,5c53e0b3-fc89-4aae-ab0d-c9b987f42a59,-,-,"-",APPLIED_SUCCESS,APPLIED_SUCCESS,"Custom result resolved from test setup"
++DEFAULT,1,GET_REQUEST_RESULT,REQ-PENDING-d59b8109-2631-4703-b4da-4efec66a85fc,b5a53316-193d-45a7-a311-c0b5dffc357a,-,-,"-",PENDING,PENDING,"Custom result resolved from test setup"
+
+
+===== TAG AUDIT =====
+Observed tag refs after verification: 0. Initial observed tag refs: 0. No tag command executed.
