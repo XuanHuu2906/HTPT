@@ -1,0 +1,85 @@
+TV5-D30 validation evidence
+===========================
+
+Task: TV5-D30 Tổng duyệt failover và bàn giao (Raft Election + Recovery — Chủ động tắt Leader 1 lần, bật lại Node cũ và trình bày term/leader, chốt lỗi còn tồn đọng)
+Date: 2026-11-29
+Commit SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6 (branch Huu)
+Environment:
+- Host OS: Linux 7.3.4-300.fc45.x86_64 (amd64)
+- JDK: openjdk version "25.0.5" 2026-10-20
+- Maven: Apache Maven 3.9.11
+- Docker / PostgreSQL in this session: NOT AVAILABLE (unix:///var/run/docker.sock unavailable; RAILWAY_TEST_JDBC_URL unset)
+- Physical 6-Laptop G8 Demo: SEPARATE LIVE REHEARSAL (NOT_RUN in this Linux sandbox)
+
+Deliverables:
+- backend-node/src/main/java/vn/nhom6/railway/raft/election/RaftElectionService.java (frozen at TV5-D28, verified unchanged and passing release tests)
+- docs/implementation/TV5-D30-notes.md (final failover rehearsal summary, term/leader presentation flow, and open-issues handover register)
+- artifacts/evidence/D30/TV5-D30-result.log (this evidence file)
+
+=== ACTUAL RELEASE TEST EXECUTION LOG ===
+
+--- Suite 1: Election, Rejoin, Restart, Failover & 5-Node TCP Release Suite ---
+Command:
+mvn -B -ntp -pl backend-node -am test -Dtest="RejoinTest,LeaderFailoverTest,ElectionRestartTest,NetworkPartitionElectionTest,ElectionSafetyReviewTest,ElectionFreezeTest,RaftElectionLanTest,FiveNodeTcpConsensusIntegrationTest,ElectionChaosTest,StepDownTest" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Breakdown:
+- ElectionChaosTest: Tests run: 3, Failures: 0, Errors: 0, Skipped: 1 (0.046 s; 1 skip = optional JDBC smoke)
+- ElectionFreezeTest: Tests run: 4, Failures: 0, Errors: 0, Skipped: 0 (0.029 s)
+- ElectionRestartTest: Tests run: 18, Failures: 0, Errors: 0, Skipped: 4 (0.544 s; 4 skips = RealPostgreSqlElectionRestartTests when RAILWAY_TEST_JDBC_URL unset)
+- ElectionSafetyReviewTest: Tests run: 10, Failures: 0, Errors: 0, Skipped: 0 (0.165 s)
+- FiveNodeTcpConsensusIntegrationTest: Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 (verified separately below as 2.985 s)
+- LeaderFailoverTest: Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 (0.031 s)
+- NetworkPartitionElectionTest: Tests run: 16, Failures: 0, Errors: 0, Skipped: 0 (0.064 s)
+- RaftElectionLanTest: Tests run: 15, Failures: 0, Errors: 0, Skipped: 0 (0.138 s)
+- RejoinTest: Tests run: 14, Failures: 0, Errors: 0, Skipped: 0 (0.777 s)
+- StepDownTest: Tests run: 5, Failures: 0, Errors: 0, Skipped: 0 (0.863 s)
+Total: Tests run: 98, Failures: 0, Errors: 0, Skipped: 5 (Time: 6.418 s, BUILD SUCCESS)
+
+--- Suite 2: Dedicated 5-Node Real-TCP Failover, 2/5 Minority & Restart Catch-up ---
+Command:
+mvn -B -ntp -pl backend-node -am test -Dtest="FiveNodeTcpConsensusIntegrationTest" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Result: Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 (Time: 2.985 s, BUILD SUCCESS)
+Observed Flow:
+- 5 real NodeMains + ElectionRuntimes started on 10 loopback TCP sockets -> unique Leader elected (term >= 1)
+- G01 booked & replicated 5/5 + 6 concurrent clients for G05 -> 1 CONFIRMED, 5 REJECTED(SEAT_ALREADY_BOOKED)
+- Leader + 1 Follower stopped -> 3/5 quorum re-elected new Leader -> G06 CONFIRMED
+- 3rd node stopped -> 2/5 minority -> G07 rejected/unconfirmed (AVAILABLE across all 5 stores)
+- All 3 stopped nodes restarted with persisted state -> old Leader stepped down, all 5 converged on G01 & G06
+
+--- Suite 3: Full Shared + Backend-Node Reactor Test Suite ---
+Command:
+mvn -B -ntp -pl backend-node -am test
+Exit Code: 0
+Result (backend-node): Tests run: 1362, Failures: 0, Errors: 0, Skipped: 146 (Time: 55.956 s, BUILD SUCCESS)
+Result (shared, separate run): mvn -B -ntp -pl shared test -> Tests run: 39, Failures: 0, Errors: 0, Skipped: 0 (Time: 1.118 s, BUILD SUCCESS)
+Note: 146 skipped tests in backend-node are environment-gated PostgreSQL JDBC / Docker tests (RAILWAY_TEST_JDBC_URL / Docker unavailable in this sandbox).
+
+--- Suite 4: LAN Failover Stop-Leader & Trace Replay Drill ---
+Commands:
+1) python3 scripts/test-election-lan.py --mode fake
+   Exit Code: 0
+   Key Output:
+   - [STOP-LEADER] step=1 target=node-3 term=5 -> 4/5 failover PASS: oldLeader=node-3@term=5 -> newLeader=node-1@term=6
+   - [STOP-LEADER] step=2 target=node-1 term=6 -> 3/5 failover PASS: newLeader=node-4@term=7
+   - [STOP-LEADER] step=3 target=node-4 term=7 -> 2/5 no-quorum PASS: online=['node-2', 'node-5'], roles={'node-2': 'CANDIDATE', 'node-5': 'FOLLOWER'} -> 0 LEADERs
+   - [TERM-LOG] 5/5 restore PASS: leader=node-2@term=9 commit=15
+   - [AUDIT] PASS: steps=5 leaderByTerm={5: 'node-3', 6: 'node-1', 7: 'node-4', 9: 'node-2'} maxTermByNode={'node-1': 9, 'node-2': 9, 'node-3': 9, 'node-4': 9, 'node-5': 9}
+   - [RESULT] FAKE_LAN_ENDPOINT_DRILL=PASS | PHYSICAL_5_LAPTOP_FAILOVER=NOT_RUN (G6)
+2) python3 scripts/test-election-lan.py --mode replay --trace backend-node/src/test/resources/fixtures/lan-failover/recorded-trace-leader-failover-4of5.json
+   Exit Code: 0 -> [TV5-D25][AUDIT] passed=True leaderByTerm={5: 'node-3', 6: 'node-1'}
+
+=== HANDOVER OPEN ISSUES SUMMARY (DETAILS IN docs/implementation/TV5-D30-notes.md) ===
+- TV5 Election/Recovery P0 open bugs: 0 (all D27 P0-1..5 & P1-1..3 fixed & verified; D28 freeze intact)
+- Remaining cluster handover items:
+  1. RAFT-OPEN-01 [P1 - TV4/TV5/TV6]: Follower lost-disk auto-reseed policy (mitigation: never run down -v or reset 1/5 node DB)
+  2. RAFT-OPEN-02 [P1 - TV4]: RaftApplyAdapter.awaitIndex waiter cancellation & NO_OP/callback review
+  3. RAFT-OPEN-03 [Out-of-scope v1]: Log compaction / Snapshot
+  4. DEP-D27-01 [P1 - TV2]: CANCEL_TICKET handler not yet registered on BookingRequestHandler
+  5. DEP-D27-02 [P1 - TV2/TV3]: GET_TICKET_HISTORY wire DTO not frozen in shared
+  6. DEP-D27-03 [Blocker G8 LAN - TV6/TV3]: Replace placeholder IPs (192.168.10.11..15) with 6 measured laptop IPs and prepare offline Docker image tar
+  7. ENV-PG-LOCAL: Real PG16 JDBC & Docker tests skipped when DB/Docker daemon is absent (previously verified 801/801 PASS in TV5-D28-result.log)
+
+=== HONESTY & G8 BOUNDARY ===
+- Election / Rejoin / Restart / 5-Node Loopback TCP release tests: PASS with logged output above.
+- Real G8 physical 6-laptop failover demo: SEPARATE / NOT_RUN in this environment; execute live using docs/implementation/TV5-D29-notes.md checklist.

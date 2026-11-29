@@ -1,0 +1,102 @@
+TV5-D29 validation evidence
+===========================
+
+Task: TV5-D29 Chuẩn bị thuyết minh Raft (Raft Election + Recovery — Vẽ ví dụ term 4->5, majority vote, leader crash; liên kết log/screenshot G4/G6; viết checklist demo tắt nút; giải thích vì sao 2/5 không bán vé)
+Date: 2026-11-29
+Commit SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6 (branch Huu)
+Environment:
+- Host OS: Linux 7.3.4-300.fc45.x86_64 (amd64)
+- JDK: openjdk version "25.0.5" 2026-10-20
+- Maven: Apache Maven 3.9.11
+- Docker / PostgreSQL in this session: NOT AVAILABLE (unix:///var/run/docker.sock unavailable; RAILWAY_TEST_JDBC_URL unset)
+- Physical 6-Laptop LAN: NOT AVAILABLE (G6 physical LAN run remains NOT_RUN)
+
+Deliverables:
+- backend-node/src/main/java/vn/nhom6/railway/raft/election/RaftElectionService.java (frozen at TV5-D28, verified unchanged and passing D27-D28 regressions)
+- docs/implementation/TV5-D29-notes.md (Term 4->5 + majority 3/5 + leader crash diagrams, 2/5 non-booking explanation, G4/G6 log & screenshot links, node-stop demo checklist)
+- artifacts/evidence/D29/TV5-D29-result.log (this evidence file)
+
+=== PREREQUISITE D27-D28 RE-VERIFICATION ON HEAD (de781bb) ===
+
+--- Suite 1: Targeted D27-D28 Election Safety, Freeze & Failover Suites ---
+Command:
+mvn -B -ntp -pl backend-node -am test -Dtest="ElectionFreezeTest,ElectionSafetyReviewTest,RaftElectionLanTest,LeaderFailoverTest,NetworkPartitionElectionTest,ElectionRestartTest,RaftElectionServiceTest,WriteAvailabilityPolicyTest" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Result: Tests run: 101, Failures: 0, Errors: 0, Skipped: 4 (Time: 7.685 s, BUILD SUCCESS)
+Note: 4 skipped tests are ElectionRestartTest$RealPostgreSqlElectionRestartTests (optional PostgreSQL JDBC tests skipped because RAILWAY_TEST_JDBC_URL is unset in this shell; previously passed 4/4 on real PG16 in TV5-D28-result.log).
+
+--- Suite 2: Full Raft Election Package Regression ---
+Command:
+mvn -B -ntp -pl backend-node -am test -Dtest="vn.nhom6.railway.raft.election.*Test" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Result: Tests run: 349, Failures: 0, Errors: 0, Skipped: 5 (Time: 5.703 s, BUILD SUCCESS)
+Note: 5 skipped tests are optional PostgreSQL JDBC tests (4 in ElectionRestartTest + 1 in ElectionChaosTest).
+
+--- Suite 3: Live 5-Node Real-TCP Consensus & LAN Config / Channel Isolation ---
+Command:
+mvn -B -ntp -pl backend-node -am test -Dtest="FiveNodeTcpConsensusIntegrationTest,LanConfigPreflightTest,LanLivePreflightAndIsolationTest" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Result: Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 (Time: 3.881 s, BUILD SUCCESS)
+Includes:
+- FiveNodeTcpConsensusIntegrationTest: 1 run, 0 failures, 0 errors, 0 skipped
+- LanConfigPreflightTest: 7 run, 0 failures, 0 errors, 0 skipped
+- LanLivePreflightAndIsolationTest: 4 run, 0 failures, 0 errors, 0 skipped
+
+--- Suite 4: Integration-Tests Module (G4-G6 Harnesses) ---
+Command:
+mvn -B -ntp -pl integration-tests -am test -Dtest="PartitionHarness,ConcurrentBookingRunner,ReadBarrierAndRetryTest,ClusterSmokeTest,AcceptanceSuiteTest" -Dsurefire.failIfNoSpecifiedTests=false
+Exit Code: 0
+Result: Tests run: 46, Failures: 0, Errors: 0, Skipped: 3 (Time: 8.691 s, BUILD SUCCESS)
+Note: 3 skipped tests are opt-in Docker Compose smoke/G4-leader tests (2 in ClusterSmokeTest) and opt-in Windows host LAN inventory collector (1 in AcceptanceSuiteTest).
+
+--- Suite 5: Shared Protocol Contract ---
+Command:
+mvn -B -ntp -pl shared test
+Exit Code: 0
+Result: Tests run: 39, Failures: 0, Errors: 0, Skipped: 0 (Time: 1.118 s, BUILD SUCCESS)
+
+--- Suite 6: LAN Failover Python Runner (Fake TCP v1, Trace Replay & Placeholder Guard) ---
+1) python3 scripts/test-election-lan.py --mode fake
+   Exit Code: 0
+   Output summary:
+   - [STOP-LEADER] step=1 target=node-3 term=5 -> 4/5 failover PASS: oldLeader=node-3@term=5 -> newLeader=node-1@term=6
+   - [STOP-LEADER] step=2 target=node-1 term=6 -> 3/5 failover PASS: newLeader=node-4@term=7
+   - [STOP-LEADER] step=3 target=node-4 term=7 -> 2/5 no-quorum PASS: online=['node-2', 'node-5'], roles={'node-2': 'CANDIDATE', 'node-5': 'FOLLOWER'} -> 0 LEADERs
+   - [TERM-LOG] 5/5 restore PASS: leader=node-2@term=9 commit=15
+   - [AUDIT] PASS: steps=5 leaderByTerm={5: 'node-3', 6: 'node-1', 7: 'node-4', 9: 'node-2'} maxTermByNode={'node-1': 9, 'node-2': 9, 'node-3': 9, 'node-4': 9, 'node-5': 9}
+   - [RESULT] FAKE_LAN_ENDPOINT_DRILL=PASS | PHYSICAL_5_LAPTOP_FAILOVER=NOT_RUN (G6)
+
+2) python3 scripts/test-election-lan.py --mode replay --trace backend-node/src/test/resources/fixtures/lan-failover/recorded-trace-leader-failover-4of5.json
+   Exit Code: 0 -> [TV5-D25][AUDIT] passed=True leaderByTerm={5: 'node-3', 6: 'node-1'}
+
+3) python3 scripts/test-election-lan.py --mode replay --trace backend-node/src/test/resources/fixtures/lan-failover/recorded-trace-3of5-and-2of5-quorum-loss.json
+   Exit Code: 0 -> [TV5-D25][AUDIT] passed=True leaderByTerm={2: 'node-5', 3: 'node-2', 6: 'node-3'}
+
+4) python3 scripts/test-election-lan.py --mode replay --trace backend-node/src/test/resources/fixtures/lan-failover/recorded-trace-partition-3-2-heal.json
+   Exit Code: 0 -> [TV5-D25][AUDIT] passed=True leaderByTerm={3: 'node-2', 4: 'node-4'}
+
+5) python3 scripts/test-election-lan.py --mode live --inventory backend-node/src/test/resources/fixtures/lan-failover/lan-inventory-placeholder.json --dry-run
+   Exit Code: 2 -> [TV5-D25][LIVE][BLOCKED] Inventory contains placeholder IP (192.168.10.11:9100) (expected fail-closed guard)
+
+=== VERIFIED EVIDENCE REFERENCES (EXISTING FILES IN REPOSITORY) ===
+- G4 / D15 Docker 5-node election + PG logs:
+  artifacts/evidence/D15/docker/RESULT.txt, status-samples.json, node-1.log..node-5.log, higher-term-postgresql.txt, artifacts/evidence/D15/TV5-D15-docker-result.log
+- G5 Leadership guard & restart logs:
+  artifacts/evidence/G5/leadership-guard/RESULT.txt, status-samples.json, node-1.log..node-5.log, docs/reviews/G5-ACCEPTANCE-REPORT.md
+- D24 Real 5-Node Docker + PG16 restart logs:
+  artifacts/evidence/D24/TV5-D24-result.log
+- D27 & D28 Election Safety Review & Freeze logs (incl. 801/801 PG16 run):
+  artifacts/evidence/D27/TV5-D27-result.log, artifacts/evidence/D28/TV5-D28-result.log
+- G6 Failover runner / loopback partition / dry-run logs:
+  artifacts/evidence/D25/TV5-D25-result.log, artifacts/evidence/D26/TV6-D26-result.log, artifacts/evidence/D22/TV6-D22-result.log, artifacts/evidence/D24/TV6-D24-result.log
+- UI Screenshots (FAKE / RECORDED-TRACE labeled by TV1):
+  artifacts/evidence/D19/TV1-D19-no-quorum.png, TV1-D19-unknown-lookup.png, TV1-D19-rejected-seat.png, TV1-D19-network-not-sent.png
+  artifacts/evidence/D20/TV1-D20-ui.png, artifacts/evidence/D21/TV1-D21-ui.png
+  artifacts/evidence/D26/TV1-D26-ui.png (+ TV1-D26-ui-timeline.csv)
+  artifacts/evidence/D27/TV1-D27-ui-seats.png, TV1-D27-ui-lookup.png, TV1-D27-ui-unknown-pending.png
+  artifacts/evidence/D28/TV1-D28-ui.png
+
+=== HONESTY & SCOPE BOUNDARY ===
+- Real PostgreSQL JDBC tests (5 in election) were SKIPPED in this D29 run because Docker/PostgreSQL are not running in the sandbox (previously verified PASS 801/801 in TV5-D28-result.log).
+- Physical 6-laptop LAN G6 execution (and live Cluster Monitor screenshots from 6 physical laptops) remains NOT_RUN / BLOCKED_ENV until the 6-laptop physical LAN rehearsal.
+- Acceptance criterion check: docs/implementation/TV5-D29-notes.md §3 explicitly documents why 2/5 cannot sell tickets (5-voter majority quorum=3, quorum intersection preventing split-brain/double-booking, 0-leader vs WriteAvailabilityPolicy NO_QUORUM, ping vs commit ACK distinction, non-rollback of uncommitted entries, and Monitor non-voter role).
