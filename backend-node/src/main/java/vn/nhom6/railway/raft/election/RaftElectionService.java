@@ -628,7 +628,7 @@ public final class RaftElectionService implements ElectionService {
                     if (runtimeMode == RuntimeMode.PRODUCTION && this.writeAvailabilityPolicy == null
                             && this.state.role() == Role.LEADER) {
                         ReplicationTracker tracker = new ReplicationTracker(this.state, this.peers);
-                        CommitAdvancer advancer = new CommitAdvancer(this.state, tracker);
+                        CommitAdvancer advancer = new CommitAdvancer(this.state, tracker, this.localId);
                         this.writeAvailabilityPolicy = new WriteAvailabilityPolicy(
                                 this.localId, this.state, this.peers, tracker, advancer,
                                 this.timeoutConfig.quorumFreshnessWindow());
@@ -892,7 +892,7 @@ public final class RaftElectionService implements ElectionService {
         if (runtimeMode == RuntimeMode.PRODUCTION && this.writeAvailabilityPolicy == null
                 && this.state.role() == Role.LEADER) {
             ReplicationTracker tracker = new ReplicationTracker(this.state, this.peers);
-            CommitAdvancer advancer = new CommitAdvancer(this.state, tracker);
+            CommitAdvancer advancer = new CommitAdvancer(this.state, tracker, this.localId);
             this.writeAvailabilityPolicy = new WriteAvailabilityPolicy(
                     this.localId, this.state, this.peers, tracker, advancer,
                     this.timeoutConfig.quorumFreshnessWindow());
