@@ -1,0 +1,57 @@
+TV4-D30 result log - release review and handover
+Environment: Docker Desktop Linux containers on Windows; JDK 25.0.2; Maven 3.9.11
+Docker image: maven:3.9-eclipse-temurin-25
+Docker network: railway-dev-network
+PostgreSQL: railway-postgres-1, JDBC railway_node1
+Branch: nguyen
+D28 release SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
+Base SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6
+Fix SHA: bca0830
+Test SHA: 0d8c6d88822de848859abefde1fea32802142cb3
+Code SHA at run: 0d8c6d88822de848859abefde1fea32802142cb3
+Run time: 2026-11-29 11:20-11:26Z
+
+Full Raft/Election command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am test '-Drailway.requirePostgres=true' '-Dtest=vn.nhom6.railway.raft.**.*Test' '-Dsurefire.failIfNoSpecifiedTests=false'
+[INFO] Tests run: 813, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+Clean verify command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am '-Drailway.requirePostgres=true' clean verify
+[WARNING] Tests run: 1368, Failures: 0, Errors: 0, Skipped: 2
+[INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
+[INFO] railway-distributed-system ......................... SUCCESS
+[INFO] shared ........................................................ SUCCESS
+[INFO] backend-node ....................................... SUCCESS [03:49 min]
+[INFO] BUILD SUCCESS
+[INFO] Total time: 04:15 min
+
+[D29 class]
+FailoverDemoTraceTest: Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+
+[PostgreSQL]
+Real PostgreSQL 16 container ran the Raft/Election suite.
+813 tests in the Raft/Election suite ran with 0 skipped.
+Skipped class 1: CrashReplayTest - test13 real process kill, explicitly NOT_RUN: JVM/Maven process-kill scenario is not executed.
+Skipped class 2: FailoverIdempotencyTest - test14 live 5-node cluster failover, explicitly BLOCKED_INTEGRATION pending TV5 fault/failover and TV6 fault runner.
+
+[Demo log]
+NOT_AVAILABLE: no D30 log supplied by the user exists under artifacts/evidence/D30.
+
+[TV5 D28 PG evidence]
+Source: artifacts/evidence/D28/TV5-D28-result.log
+Tests run: 801, Failures: 0, Errors: 0, Skipped: 0
+This is historical evidence and is not used to replace the new D30 run.
+
+[Open issues]
+TV4-P2-NODE-LABEL: fallback node=? remains in old test fixtures without localId; P2.
+TV4-P1-REPLAY-WIRING: LogReplayCoordinator is not constructed in src/main and is not runtime-wired in this task; P1 for TV4/TV5.
+TV4-P1-DISK-SEED: unresolved re-seed policy.
+TV2-P1-AWAIT: unresolved timeout cancellation.
+TV5-P1-CALLBACK: unresolved callback thread-safety review.
+TV4-P1-NOOP: condition lastLogIndex > commitIndex is implemented.
+TV6-P0-G6: physical G6 NOT_RUN.
+TV4-P2-DEMO: D30 demo log NOT_AVAILABLE.
+
+[Limit]
+No 5-laptop physical kill/rejoin, live Docker 5-node process fault or G6 evidence was run.

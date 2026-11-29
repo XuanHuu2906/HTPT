@@ -67,8 +67,8 @@ import vn.nhom6.railway.raft.core.RaftStorage;
  * kills a real process, database or Docker container.
  */
 public final class LogReplayCoordinator {
-
     private static final Logger LOGGER = Logger.getLogger(LogReplayCoordinator.class.getName());
+    private final String localId;
 
     /**
      * Read-only view of the durable state-machine apply checkpoint, normally
@@ -155,9 +155,18 @@ public final class LogReplayCoordinator {
             RaftState state,
             RaftStateMachineApplier applier,
             DurableApplyCheckpoint checkpoint) {
+        this(state, applier, checkpoint, null);
+    }
+
+    public LogReplayCoordinator(
+            RaftState state,
+            RaftStateMachineApplier applier,
+            DurableApplyCheckpoint checkpoint,
+            String localId) {
         this.state = Objects.requireNonNull(state, "state");
         this.applier = Objects.requireNonNull(applier, "applier");
         this.checkpoint = Objects.requireNonNull(checkpoint, "checkpoint");
+        this.localId = localId == null ? "?" : localId;
     }
 
     /**
@@ -346,8 +355,8 @@ public final class LogReplayCoordinator {
                 ? Level.SEVERE
                 : outcome == Outcome.RETRYABLE_FAILURE ? Level.WARNING : Level.INFO;
         LOGGER.log(level,
-                "RAFT-REPLAY|node=LOCAL term={0} event={1} lastApplied={2} commitFloor={3} from={4} to={5}",
-                new Object[]{state.currentTerm(), outcome, state.lastApplied(), commitFloor,
+                "RAFT-REPLAY|node={0} term={1} event={2} lastApplied={3} commitFloor={4} from={5} to={6}",
+                new Object[]{localId, state.currentTerm(), outcome, state.lastApplied(), commitFloor,
                         replayedFrom, replayedTo});
         return new ReplayReport(outcome, state.lastApplied(), durable, commitFloor,
                 state.lastLogIndex(), replayedFrom, replayedTo, redelivered,

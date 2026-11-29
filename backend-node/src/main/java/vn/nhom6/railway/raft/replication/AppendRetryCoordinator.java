@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import vn.nhom6.railway.raft.core.RaftNode;
 import vn.nhom6.railway.raft.core.RaftState;
@@ -26,6 +28,7 @@ import vn.nhom6.railway.raft.core.Role;
  * explicitly invokes {@code replicate(peerId)}.
  */
 public final class AppendRetryCoordinator {
+    private static final Logger LOGGER = Logger.getLogger(AppendRetryCoordinator.class.getName());
 
     public interface Hooks {
         void onHigherTerm(long term);
@@ -42,6 +45,7 @@ public final class AppendRetryCoordinator {
     private final int maxBacktrackAttempts;
     private final Hooks hooks;
     private final Map<String, Integer> backtrackAttempts = new HashMap<>();
+    private final String localId;
     private final Map<String, RaftReplicationService.Scheduler.Cancellable> scheduledRetries = new HashMap<>();
     private final Map<String, Long> retryGeneration = new HashMap<>();
     private final Set<String> givenUp = new HashSet<>();
@@ -56,6 +60,19 @@ public final class AppendRetryCoordinator {
             RaftReplicationService.Backoff backoff,
             int maxBacktrackAttempts,
             Hooks hooks) {
+        this(state, tracker, sender, raftLoop, scheduler, backoff, maxBacktrackAttempts, hooks, null);
+    }
+
+    public AppendRetryCoordinator(
+            RaftState state,
+            ReplicationTracker tracker,
+            RaftReplicationService sender,
+            Executor raftLoop,
+            RaftReplicationService.Scheduler scheduler,
+            RaftReplicationService.Backoff backoff,
+            int maxBacktrackAttempts,
+            Hooks hooks,
+            String localId) {
         this.state = Objects.requireNonNull(state, "state");
         this.tracker = Objects.requireNonNull(tracker, "tracker");
         this.sender = Objects.requireNonNull(sender, "sender");
@@ -67,6 +84,7 @@ public final class AppendRetryCoordinator {
         }
         this.maxBacktrackAttempts = maxBacktrackAttempts;
         this.hooks = Objects.requireNonNull(hooks, "hooks");
+        this.localId = localId;
         sender.attachRetryCoordinator(this);
     }
 
@@ -120,6 +138,11 @@ public final class AppendRetryCoordinator {
         if (!tracker.lowerNextIndex(peerId, currentNext, newNext)) {
             return;
         }
+        String nodeId = localId != null ? localId : "?";
+        LOGGER.log(Level.INFO,
+                "RAFT-REPL|node={0} term={1} event=BACKTRACK peer={2} nextIndex={3}->{4} matchIndex={5}",
+                new Object[]{nodeId, state.currentTerm(), peerId, currentNext, newNext,
+                        tracker.matchIndexOf(peerId)});
         backtrackAttempts.put(peerId, attempts);
         scheduleRetry(peerId, backoff.delayFor(attempts));
     }

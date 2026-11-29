@@ -1,0 +1,71 @@
+TV4-D29 result log - Raft failover demo trace
+Environment: Docker Desktop Linux containers on Windows; JDK 25.0.2; Maven 3.9.11
+Docker image: maven:3.9-eclipse-temurin-25
+Docker network: railway-dev-network
+PostgreSQL: railway-postgres-1, JDBC railway_node1
+Branch: nguyen
+Base merge SHA: de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6
+Fix commit: bca0830
+Test commit: 0d8c6d88822de848859abefde1fea32802142cb3
+Code SHA at run: 0d8c6d88822de848859abefde1fea32802142cb3
+Run time: 2026-11-29 11:20:45Z
+TV4-D28 freeze SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
+
+test-compile command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am test-compile
+Result: BUILD SUCCESS
+
+D29 test command:
+docker run --rm --network railway-dev-network -v "D:\HOCTAP\HTPT:/w" -w /w -e RAILWAY_TEST_JDBC_URL='jdbc:postgresql://railway-postgres-1:5432/railway_node1' -e RAILWAY_TEST_DB_USER='<REDACTED>' -e RAILWAY_TEST_DB_PASSWORD='<REDACTED>' maven:3.9-eclipse-temurin-25 mvn -B -ntp -pl backend-node -am '-Dtest=FailoverDemoTraceTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.470 s -- in vn.nhom6.railway.raft.replication.FailoverDemoTraceTest
+[INFO] 
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
+[INFO] railway-distributed-system ......................... SUCCESS
+[INFO] shared ........................................................ SUCCESS
+[INFO] backend-node .................................................... SUCCESS
+[INFO] BUILD SUCCESS
+
+[D29-1 stable]
+BEFORE: node-1 LEADER term=1 lastLog=0 commit=0 applied=0
+AFTER:
+node-1 LEADER term=1 lastLog=5 commit=5 applied=5 node-2=5/6 node-3=5/6 node-4=5/6 node-5=5/6
+node-2 FOLLOWER term=1 lastLog=5 commit=5 applied=5
+node-3 FOLLOWER term=1 lastLog=5 commit=5 applied=5
+node-4 FOLLOWER term=1 lastLog=5 commit=5 applied=5
+node-5 FOLLOWER term=1 lastLog=5 commit=5 applied=5
+Summary: commitIndex=5 lastLogIndex=5 lastApplied=5 on all Nodes.
+
+[D29-2 failover simulation]
+BEFORE: node-1 LEADER term=1 lastLog=24 commit=24 applied=24
+AFTER:
+node-1 FOLLOWER term=2 lastLog=25 commit=25 applied=25
+node-2 LEADER term=2 lastLog=25 commit=25 applied=25 node-1=25/26 node-3=25/26 node-4=25/26 node-5=25/26
+Summary: oldTerm=1 newTerm=2 committedBefore=24 committedAfter=25 noOpIndex=25 lastLogIndex=25.
+Note: node-2 promotion is a harness promote, not a TCP vote election.
+
+[D29-3 rollback suffix]
+BEFORE: staleIndex=3 staleMajorityHolders=1; Leader node-1 stale suffix, only 1/5 held it.
+AFTER: finalIndex=3, committedPrefix=2, all 5 logs equal at index 1-3.
+Summary: staleIndex=3 staleMajorityHolders=1 finalIndex=3.
+
+[D29-4 quorum loss]
+BEFORE minority: commitBefore=24 minorityLogIndex=25; entry 25 in Leader log but commit/applied remain 24.
+AFTER 3/5: commitIndex=25 lastApplied=25.
+Summary: commitBefore=24 minorityLogIndex=25 commitAfter=25 droppedOrBlockedCalls=1.
+
+[D29-5 crash replay]
+durableApplied=1 commitBeforeCrash=2 replayOutcome=REPLAYED commitAfterRestart=2 lastAppliedAfterRestart=2
+
+[D29 structured logs]
+raftMessages=46 nodeQuestionMark=6 forbiddenLabels=0 secretMatches=0
+BACKTRACK sample: INFO: RAFT-REPL|node=? term=2 event=BACKTRACK peer=node-1 nextIndex=5->4 matchIndex=3
+node=? is the explained fallback in the harness constructor; runtime ElectionRuntime passes localId. This test proves BACKTRACK emission and not runtime node-label wiring. `LogReplayCoordinator` is not constructed in src/main and is not claimed as runtime-wired; it is exercised only by test code.
+
+[TV6 D28 evidence]
+NOT_AVAILABLE: origin/main does not contain artifacts/evidence/D28/TV6-D28-result.log.
+No live 5-node/LAN/G6 evidence is claimed.
+
+[Limits]
+Fake network and harness are used for all D29 scenarios.
+No process kill, TCP 5-node laptop, Docker compose 5-node or G6 physical failover claim.

@@ -33,10 +33,16 @@ public final class CommitAdvancer {
 
     private final RaftState state;
     private final ReplicationTracker tracker;
+    private final String localId;
 
     public CommitAdvancer(RaftState state, ReplicationTracker tracker) {
+        this(state, tracker, null);
+    }
+
+    public CommitAdvancer(RaftState state, ReplicationTracker tracker, String localId) {
         this.state = Objects.requireNonNull(state, "state");
         this.tracker = Objects.requireNonNull(tracker, "tracker");
+        this.localId = localId;
     }
 
     /**
@@ -73,7 +79,7 @@ public final class CommitAdvancer {
         }
         LOGGER.log(Level.INFO,
                 "RAFT-COMMIT|node={0} term={1} event=ADVANCE commitIndex={2}",
-                new Object[]{state.leaderId() == null ? "LEADER" : state.leaderId(),
+                new Object[]{localId != null ? localId : (state.leaderId() == null ? "?" : state.leaderId()),
                         state.currentTerm(), candidate});
         return OptionalLong.of(candidate);
     }
