@@ -32,7 +32,7 @@
 3. **Rollback suffix có mất committed prefix không?** Không. D29 kịch bản 3 xác nhận prefix đã commit giữ nguyên index/payload trên mọi Node.
 4. **Crash giữa chừng thì sao?** `term/vote/log` bền vững, `commitIndex` là dữ liệu volatile. Restart xây lại commit floor và replay từ durable checkpoint; test D29 kịch bản 5 replay index 2 đúng một lần.
 5. **Tại sao follower không dùng `lastLogIndex` làm commit?** Follower có thể chứa suffix chưa commit hoặc lệch Leader. Chỉ commitIndex do Leader nhận từ `leaderCommit` và quorum xác nhận mới được dùng.
-6. **Split-brain có xảy ra không?** Test partition fake xác nhận 2/5 không commit; prompt cần dùng kết quả cùng term/partition/time để không diễn giải hai Leader cùng commit.
+6. **Split-brain có xảy ra không?** Trong `PartitionReplicationTest`, kịch bản 3–2 không ghi nhận hai Leader cùng term cùng commit lệnh. Nhóm 2/5 không được commit lệnh mới; nhóm 3/5 mới có thể commit khi Raft điều kiện hợp lệ. Đây là kết quả của fake network/harness, chưa phải chứng minh TCP mạng thật hoặc 5 laptop.
 
 ## 5. Các nội dung không được nói
 
