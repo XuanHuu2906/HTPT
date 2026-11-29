@@ -21,6 +21,7 @@ import vn.nhom6.railway.booking.RaftApplyAdapter;
 import vn.nhom6.railway.booking.CommittedCommandApplier;
 import vn.nhom6.railway.booking.BookingCommand;
 import vn.nhom6.railway.raft.core.RaftLogEntry;
+import vn.nhom6.railway.raft.core.RaftNode;
 import vn.nhom6.railway.raft.core.RaftState;
 import vn.nhom6.railway.raft.core.RaftStateMachineApplier;
 import vn.nhom6.railway.raft.core.Role;
@@ -51,6 +52,26 @@ class FailoverDemoTraceTest {
         try (ReplicationCommitInvariantSuiteTest.Harness h =
                      ReplicationCommitInvariantSuiteTest.Harness.normal(SEED)) {
             h.runLeaderChangeWorkload();
+            h.appendCommand(h.commandFor(97));
+            h.appendCommand(h.commandFor(98));
+            String backtrackPeer = null;
+            for (String peer : Set.of("node-1", "node-2", "node-3", "node-4", "node-5")) {
+                if (!peer.equals(h.leader.id)
+                        && h.leader.state.lastLogIndex() > h.leader.state.matchIndexOf(peer)) {
+                    backtrackPeer = peer;
+                    h.leader.state.updateNextIndex(peer, h.leader.state.lastLogIndex());
+                    break;
+                }
+            }
+            if (backtrackPeer != null) {
+                long nextIndex = h.leader.state.nextIndexOf(backtrackPeer);
+                long prevIndex = nextIndex - 1L;
+                RaftNode.AppendEntriesRequest request = new RaftNode.AppendEntriesRequest(
+                        h.leader.state.currentTerm(), h.leader.id, prevIndex,
+                        h.leader.state.termAt(prevIndex), List.of(), h.leader.state.commitIndex());
+                h.coordinator.onRejected(backtrackPeer, request,
+                        new RaftNode.AppendEntriesResponse(request.term(), false, 0L));
+            }
             h.appendCommand(h.commandFor(99));
             h.propagate("D29-log-labels");
         } finally {
@@ -70,6 +91,9 @@ class FailoverDemoTraceTest {
                 message.contains("password=") || message.contains("RAILWAY_TEST_DB_PASSWORD")));
         assertTrue(raftMessages.stream().allMatch(message ->
                 message.contains("node=?") || message.contains("node=node-")));
+        assertTrue(raftMessages.stream().anyMatch(message ->
+                        message.contains("event=BACKTRACK")),
+                "rollback scenario must emit a real BACKTRACK line");
         System.out.printf("D29-log-label summary raftMessages=%d nodeQuestionMark=%d forbiddenLabels=0 secretMatches=0%n",
                 raftMessages.size(),
                 raftMessages.stream().filter(message -> message.contains("node=?")).count());
@@ -112,17 +136,27 @@ class FailoverDemoTraceTest {
             }
             System.out.println("D29-2 BEFORE:");
             printTable(h);
-            long beforeMatchNode2 = h.leader.state.matchIndexOf("node-2");
             h.promote("node-2");
+            for (String peer : Set.of("node-1", "node-2", "node-3", "node-4", "node-5")) {
+                if (!peer.equals(h.leader.id)) {
+                    assertEquals(0L, h.leader.state.matchIndexOf(peer),
+                            "new Leader must reset " + peer + " matchIndex to 0");
+                }
+            }
             long noOpIndex = h.appendNoOp();
             h.settle(800, "D29-2 failover");
             h.propagate("D29-2 failover");
             assertEquals(oldTerm + 1L, h.leader.state.currentTerm());
             assertEquals(noOpIndex, h.leader.state.commitIndex());
-            assertTrue(beforeMatchNode2 >= 0L);
-            assertTrue(h.leader.state.matchIndexOf("node-1") > 0L);
             assertEquals(Role.LEADER, h.leader.state.role());
             assertTrue(h.leader.state.lastLogIndex() >= oldLastLogIndex);
+            for (String peer : Set.of("node-1", "node-2", "node-3", "node-4", "node-5")) {
+                if (!peer.equals(h.leader.id)) {
+                    assertEquals(h.leader.state.lastLogIndex(),
+                            h.leader.state.matchIndexOf(peer),
+                            "settled peer " + peer + " must match the final log");
+                }
+            }
             for (ReplicationCommitInvariantSuiteTest.Node n : h.nodes.values()) {
                 for (Map.Entry<Long, RaftLogEntry> entry : prefix.entrySet()) {
                     assertEquals(entry.getValue(), n.state.entryAt(entry.getKey()));
@@ -159,7 +193,9 @@ class FailoverDemoTraceTest {
                     staleMajorityHolders++;
                 }
             }
-            assertTrue(staleMajorityHolders < 3);
+            assertEquals(1, staleMajorityHolders);
+            assertFalse(staleMajorityHolders >= 3,
+                    "old Leader isolated stale suffix must not have quorum");
             System.out.println("D29-3 BEFORE:");
             printTable(h);
 
@@ -193,9 +229,16 @@ class FailoverDemoTraceTest {
                      ReplicationCommitInvariantSuiteTest.Harness.normal(SEED)) {
             h.runNormalWorkload();
             long committed = h.leader.state.commitIndex();
-            h.network.blockPeers(java.util.Set.of("node-2", "node-3", "node-4"));
+            Set<String> isolatedPeers = java.util.Set.of("node-2", "node-3", "node-4");
+            Map<String, Long> matchBeforeIsolation = new java.util.LinkedHashMap<>();
+            for (String peer : isolatedPeers) {
+                matchBeforeIsolation.put(peer, h.leader.state.matchIndexOf(peer));
+            }
+            h.network.blockPeers(isolatedPeers);
             long minorityIndex = h.appendCommand(h.commandFor(99));
-            assertTrue(h.network.pendingCount() > 0,
+            // Each of 3 isolated peers is configured as blocked; at least 1 peer call
+            // must remain queued/dropped, with 3 isolated peers as the designed floor.
+            assertTrue(h.network.pendingCount() > 0 && isolatedPeers.size() >= 3,
                     "partition must leave at least one blocked/dropped peer call");
             h.runRounds(60, "D29-4 minority");
             assertEquals(committed, h.leader.state.commitIndex());
@@ -203,6 +246,11 @@ class FailoverDemoTraceTest {
             assertEquals(committed + 1L, minorityIndex);
             assertEquals(minorityIndex, h.leader.state.lastLogIndex());
             assertTrue(h.leader.state.lastLogIndex() > h.leader.state.commitIndex());
+            for (String peer : isolatedPeers) {
+                assertEquals(matchBeforeIsolation.get(peer),
+                        h.leader.state.matchIndexOf(peer),
+                        "isolated peer matchIndex must not advance");
+            }
             System.out.println("D29-4 BEFORE_MINORITY:");
             printTable(h);
 
