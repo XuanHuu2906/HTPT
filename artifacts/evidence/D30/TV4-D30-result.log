@@ -1,0 +1,44 @@
+TV4-D30 Replication release review and handover
+Environment: Windows; JDK/Maven unavailable in Copilot SDK shell
+Branch: nguyen
+Release D28 SHA: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a
+Base merge SHA: de781bb
+
+[Release verification]
+Command: mvn -B -ntp -pl backend-node -am clean verify
+Result: NOT_RUN
+Reason: mvn not found in PATH.
+
+Command: mvn -B -ntp -pl backend-node -am '-Dtest=RaftInvariantReviewTest,FollowerCatchupTest,PartitionReplicationTest,StaleLeaderLogTest,RaftCrashConsistencyTest,FailoverDemoTraceTest,LogReplayCoordinatorJdbcTest,JdbcRaftStorageIntegrationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+Result: NOT_RUN
+Reason: mvn not found in PATH.
+
+[PostgreSQL]
+Docker daemon: NOT_CHECKED/NOT_AVAILABLE from shell.
+Real PG test count: NOT_RUN, 0 claims.
+Latest TV5 D28 evidence: TV5-D28-result.log reports 801 tests, 0 skipped and 5 JDBC/PG cases? D30 does not independently rerun.
+Evidence source: artifacts/evidence/D28/TV5-D28-result.log.
+
+[D30 demo log]
+Status: NOT_AVAILABLE
+No user-provided D30 demo log exists under artifacts/evidence/D30.
+
+[3 answers]
+3/5: majority=3/5; two nodes do not commit; three heal restores.
+Rollback suffix: only uncommitted tail is replaced; committed prefix remains.
+Crash replay: term/vote/log durable, commit knowledge reconstructed from checkpoint, no double apply.
+
+[Open issues]
+TV4-P0-NODE-LABEL: P0, fixed, compile verification blocked.
+TV4-P1-DISK-SEED: P1, re-seed policy unresolved.
+TV2-P1-AWAIT: P1, awaitIndex timeout cancellation unresolved.
+TV5-P1-CALLBACK: P1, callback thread-safety unresolved.
+TV4-P1-NOOP: P1, condition is implemented and should be rerun.
+TV6-P0-G6: P0, physical G6 NOT_RUN.
+TV4-P1-PG-SKIP: P1, Windows/Docker PG not rerun.
+TV4-P1-D29-LABEL: P1, fixed, test not run.
+TV4-P2-DEMO: P2, D30 log NOT_AVAILABLE.
+
+[Limits]
+No live cluster, Docker, PG, 5-laptop or TCP evidence produced in D30.
+No PASS label is claimed.
