@@ -1,45 +1,54 @@
-# TV4-D30 — Ban giao replication
+# TV4-D30 — Ghi chú tổng duyệt và bàn giao
 
-## Thu tu kiem tra
-- Release co dinh TV4 D28: 55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a.
-- Base sau merge D30: de781bb.
-- Nhánh ký: `nguyen`.
-- Source scope: TV4 replication, test, log/evidence; no contract or business module change.
+## Môi trường và release
 
-## 3 cau hoi
-1. **3/5**
-   - Majority cua 5 voter la 3.
-   - Khi chi con 2/5, Leader khong advance commit va khong ra CONFIRMED cho lenh moi.
-   - Khi heal ve it nhat 3 peer-hop-le hop, ACK xac lap lai matchIndex va current-term entry duoc commit.
-   - Bang chung: CommitSafetyTest, PartitionReplicationTest, D29 scenario 4.
-   - Gioi han: fake/harness va unit/PG; chua co kill process/5 laptop.
+- Release base: `de781bb0cfa43a2d325a1b60d8fc97df8f5d7fe6`.
+- D28 TV4 freeze: `55e19daf9ddf6f5d5bf0f52ecfd8af0cf4cf3c0a`.
+- Commit fix TV4: `2d8eb77`.
+- Commit test D29: `72bdd90`.
+- Môi trường: Docker Desktop, PostgreSQL container `railway-postgres-1`, network `railway-dev-network`, Maven 3.9.11 container `eclipse-temurin-25`.
+- Nhánh: `nguyen`.
+
+## Ba câu trả lời
+
+1. **Tại sao 3/5 và mất quorum thì sao**
+   - Majority của 5 voter là 3.
+   - Khi còn 2/5, Leader không commit lệnh mới và không trả CONFIRMED.
+   - Khi hồi phục 3/5, ACK được tính lại và entry mới commit ở index chính xác.
+   - Bằng chứng: full Raft suite 813 test PASS; D29 kịch bản 4 đo commit 24 → 24 trong minority → 25 sau quorum.
 
 2. **Rollback suffix**
-   - Entry chua commit cua Leader cu bi thay bang entry hop le cua Leader moi sau rejoin.
-   - Chi suffix chua commit bi truncate; committed prefix bat buoc giong nhau.
-   - Bang chung: StaleLeaderLogTest, D29 scenario 3, AppendEntriesHandlerTest.
-   - Gioi han: test fake/storage/PG, chua nghiem thu may vat ly.
+   - Entry chưa commit tại suffix của Leader cũ có thể bị thay bằng suffix của Leader mới sau rejoin.
+   - Chỉ suffix chưa commit bị thay; committed prefix không đổi.
+   - Bằng chứng: D29 kịch bản 3, `StaleLeaderLogTest` 10/10 và `AppendEntriesHandlerTest` trong suite.
 
 3. **Crash replay**
-   - term/vote/log persist; commitIndex volatile va restart khoi phuc tu checkpoint.
-   - Entry da commit nhung chua apply phai replay mot lan; prefix da apply khong bi lap.
-   - Bang chung: RaftCrashConsistencyTest, LogReplayCoordinator*Test.
-   - Gioi han: 10 case trong test la in-memory/PG gating; chua co process kill hay Docker process restart.
+   - Term, vote và log là dữ liệu bền vững; `commitIndex` volatile được khôi phục từ durable checkpoint.
+   - Entry đã commit nhưng chưa apply được replay, prefix đã apply không replay lại.
+   - Bằng chứng: `RaftCrashConsistencyTest` 10/10; D29 kịch bản 5 có durableApplied=1, commitBeforeCrash=2, sau restart commit/lastApplied=2 và outcome `REPLAYED`.
 
-## Loi ton dong
-| Ma | Mo ta | Muc | Chu so huu | Bang chung | De xuat | Da sua |
+## Bảng lỗi tồn đọng
+
+| Mã | Mô tả | Mức | Chủ sở hữu | Bằng chứng | Đề xuất | Đã sửa |
 |---|---|---|---|---|---|---|
-| TV4-P0-NODE-LABEL | Commit/replay label da duoc sua; can compile lai va kiem log | P0 | TV4 | code D29 | Chay regression va log handler | Co |
-| TV4-P1-DISK-SEED | Follower mat disk da ACK co the bi ket; chinh sach re-seed/replace node chua khoa | P1 | TV4/TV6 | FollowerCatchupTest scenario 12 | Review va chot policy | Khong |
-| TV2-P1-AWAIT | `RaftApplyAdapter.awaitIndex` chua huy duoc timeout | P1 | TV2 | D28/D29 notes | Them cancellation contract | Khong |
-| TV5-P1-CALLBACK | Callback da luong ElectionRuntime chua ket luan | P1 | TV5 | D27/D28 notes | Thread-safety review | Khong |
-| TV4-P1-NOOP | NO_OP chi append khi lastLogIndex>commitIndex | P1 | TV4/TV5 | ElectionRuntime | Giu dieu kien va test logging | Co trong code |
-| TV6-P0-G6 | 5 laptop/physical G6 NOT_RUN | P0 | TV6 | D26 evidence | Chay fault test vat ly | Khong |
-| TV4-P1-PG-SKIP | PG false skip tren Windows khong Docker | P1 | TV4/TV6 | D28/D30 env | Trung thuc ghi NOT_RUN | Khong |
-| TV4-P1-D29-LABEL | node=LEADER va node=LOCAL da khac phuc | P1 | TV4 | D29 code/log test | Chay log test | Co |
-| TV4-P2-DEMO | Demo log cua user chua co | P2 | TV6/TV4 | Khong co artifact D30 | De NOT_AVAILABLE | Khong |
+| TV4-P2-NODE-LABEL | Một số test harness chưa truyền localId nên commit/replay có thể log `node=?` | P2 | TV4 | Full suite/D29 log | Truyền localId ở runtime/harness cụ thể; hiện fallback là rõ ràng | Có runtime wiring cho ElectionRuntime/RaftElectionService; test fallback còn `?` |
+| TV4-P1-DISK-SEED | Chính sách re-seed/replacement follower mất disk chưa khóa | P1 | TV4/TV6 | FollowerCatchupTest 13/13 | Chốt re-seed vs replace Node | Không |
+| TV2-P1-AWAIT | `RaftApplyAdapter.awaitIndex` timeout/cancellation chưa đầy đủ | P1 | TV2 | Ghi chú D28/D29 | Thêm cancellation contract | Không |
+| TV5-P1-CALLBACK | Callback đa luồng ElectionRuntime chưa kết luận | P1 | TV5 | Ghi chú D27 | Rà soát thread-safety | Không |
+| TV4-P1-NOOP | NO_OP chỉ append khi `lastLogIndex > commitIndex` | P1 | TV4/TV5 | ElectionRuntime | Giữ invariant và regression test | Có |
+| TV6-P0-G6 | G6 vật lý 5 laptop chưa chạy | P0 | TV6 | TV5-D28; không có TV6-D28 | Chạy LAN thật và lưu log | Không |
+| TV4-P1-PG-SKIP | Live PostgreSQL đã chạy trong D30; không còn skip trong Raft suite | P1 | TV4/TV6 | 813/813 PG suite, 0 skipped | Giữ gate PG trong CI | Không còn skip ở suite Raft |
+| TV4-P2-DEMO | Chưa có log demo D30 do người dùng cung cấp | P2 | TV6/TV4 | NOT_AVAILABLE | Thu thập log thật nếu có demo | Không |
 
-## Signing
-TV4 ban giao co dieu kien:
-- Dieu kien: G6 vat ly va Docker/PG lock cua D30 chua xac minh; demo trace fake chua thay TCP that.
-- Khong duoc ky "DAT G8" neu G6 chua co evidence.
+## Kết quả xác minh
+
+- `FailoverDemoTraceTest`: 6/6 PASS, 0 failure/error/skipped.
+- Full Raft/Election với PostgreSQL thật: 813/813 PASS, 0 skipped.
+- `clean verify backend-node`: 1368 test, 0 failure, 0 error, 2 skipped; BUILD SUCCESS.
+- Hai skip của clean verify nằm ở booking/crash-path test theo điều kiện thực thi; không tính là Raft PG suite thực hiện.
+- Không có log thật `TV6-D28-result.log` trong `origin/main`.
+- Không có live 5 laptop/G6 và không chứng minh TCP 5 máy vật lý trong lượt này.
+
+## Chữ ký bàn giao
+
+**TV4 bàn giao có điều kiện.** Điều kiện: G6 vật lý, demo log người dùng và chính sách follower mất disk vẫn chưa được nghiệm thu.
