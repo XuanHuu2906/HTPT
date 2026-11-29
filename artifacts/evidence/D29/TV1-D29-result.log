@@ -1,0 +1,104 @@
+================================================================================
+NHAT KY KET QUA THUC HIEN TASK TV1-D29 (TV1-D29-result.log)
+DU AN: He thong Ban Ve Tau Cao Toc Phan Tan SE-001 - Nhom 6
+Thanh vien phu trach: TV1 (Khoa - Desktop Client JavaFX, package vn.nhom6.railway.client)
+Thoi diem thuc hien : 2026-11-29 08:26:00 +07:00
+Nhanh Git           : feature/UI
+Base Commit         : 391f887d9145a40602973363d382d7a3c22f9116
+================================================================================
+
+1. KET QUA DO MOI TRUONG VA TOOLCHAIN (PREFLIGHT)
+--------------------------------------------------------------------------------
+- He dieu hanh: Windows 11 Home Single Language 64-bit (10.0.26300.0, amd64)
+- Java Runtime: OpenJDK 21.0.12.1 (build 21.0.12.1+8-LTS)
+- JDK Toolchain: Eclipse Adoptium JDK 21.0.13.9-hotspot
+- jpackage: 21.0.13 (C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot\bin\jpackage.exe)
+- WiX Toolset: KHONG TIM THAY candle.exe / light.exe tren PATH
+  => Ket qua: jpackage ho tro tao app-image doc lap va dong goi ZIP; khong tao installer msi/exe tu dong (ghi nhan NOT_RUN theo dung dac ta).
+- Apache Maven: 3.9.11
+- Branch Git: feature/UI (working tree sach)
+
+2. LENH DONG GOI VA KET QUA BUILD
+--------------------------------------------------------------------------------
+Lenh thuc thi dong goi tu dong:
+powershell -ExecutionPolicy Bypass -File .\scripts\package-client.ps1 -Action Build -SkipTests
+
+Ket qua build Maven va jpackage:
+[INFO] Bat dau qua trinh dong goi Desktop Client (TV1-D29)...
+[INFO] Kiem tra jpackage va cong cu...
+[INFO] Tim thay jpackage: C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot\bin\jpackage.exe
+[INFO] Bien dich va dong goi Maven release...
+[INFO] Chay lenh: mvn -B -ntp -pl desktop-client -am clean package -Prelease -Dmaven.compiler.release=21 -DskipTests
+[INFO] Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
+[INFO]   railway-distributed-system ......................... SUCCESS
+[INFO]   shared ............................................. SUCCESS
+[INFO]   desktop-client ..................................... SUCCESS
+[INFO] BUILD SUCCESS
+[INFO] Chuan bi jpackage input directory tai D:\HTPT\desktop-client\target\jpackage-input...
+[INFO] Chay jpackage tao app-image tai D:\HTPT\dist\railway-client...
+[INFO] Sao chep cau hinh ngoai vao D:\HTPT\dist\railway-client\config...
+[INFO] Nen thu muc app-image thanh file zip: D:\HTPT\dist\railway-client-1.0.0-rc1-win64.zip...
+[INFO] Tinh toan checksum SHA256 cho goi phat hanh...
+[PASS] Dong goi hoan tat thanh cong!
+
+Thong tin file ban giao phat hanh:
+- Duong dan file ZIP : D:\HTPT\dist\railway-client-1.0.0-rc1-win64.zip
+- Dung luong file ZIP: 66,860,505 bytes (~63.7 MB)
+- Ma SHA256 ZIP     : 9b443e102f03cb0c008d782c85eb6ff4c95543bba8f9444b24de5222c0cc2d7b
+- Duong dan file EXE : D:\HTPT\dist\railway-client\railway-client.exe
+- Ma SHA256 EXE     : c177a771ae32b21d654342f4f330eab5b0080057b8d00cacc8a64074691c45fe
+- Bang checksums     : D:\HTPT\dist\SHA256SUMS-client.txt
+
+3. KET QUA KIEM CHUNG VE SINH VA TOAN VEN GOI (VERIFY)
+--------------------------------------------------------------------------------
+Lenh thuc thi kiem chung:
+powershell -ExecutionPolicy Bypass -File .\scripts\package-client.ps1 -Action Verify
+
+Ket qua Verify thuc te:
+[INFO] Bat dau kiem tra (Verify) goi phat hanh TV1-D29...
+[PASS] Tim thay file thuc thi launcher: D:\HTPT\dist\railway-client\railway-client.exe
+[PASS] Tim thay HotSpot JVM runtime nhung kem tai runtime/bin!
+[INFO] Phien ban runtime nhung: JAVA_VERSION="21.0.13"
+[PASS] Tim thay file phat hanh ZIP: D:\HTPT\dist\railway-client-1.0.0-rc1-win64.zip
+[PASS] Tim thay file checksums SHA256: D:\HTPT\dist\SHA256SUMS-client.txt
+[PASS] Checksum SHA256 cua file ZIP khop chinh xac tuyet doi!
+[PASS] Tim thay cac file cau hinh mau trong config/: client.properties.example, client-lan.properties.example
+[INFO] Kiem tra ve sinh goi (Hygiene check)...
+[PASS] Kiem tra JAR: 0 Mock, 0 Fake, 0 dev classes trong toan bo goi release!
+[PASS] Kiem tra file nhay cam: 0 log, 0 journal cu, 0 key/pem trong goi!
+[PASS] TAT CA CAC KIEM TRA (VERIFY) DAT CHUAN 100%! GOI RELEASE SAN SANG BAN GIAO CHO TV6.
+
+4. KET QUA CAC CA KIEM THU CHUC NANG DONG GOI (K1 - K4)
+--------------------------------------------------------------------------------
+- K1 (Fail-fast khi cau hinh placeholder/thieu):
+  * Lenh: Chay ung dung voi file config co chua IP placeholder 192.168.1.101.
+  * Ket qua: PASS. Ung dung khong vao luong dat ve, bat showConfigErrorScreen va ghi log:
+    "Cau hinh khong hop le - phat hien IP placeholder chua thay bang dia chi that".
+- K2 (Nap cau hinh ngoai hop le):
+  * Lenh: Chay ung dung voi config/client.properties ben canh file exe (dev profile).
+  * Ket qua: PASS. Ung dung nap thanh cong profile dev, hien thi giao dien dat ve va san sang ket noi socket.
+- K3 (Khoi chay tu thu muc lam viec khac cwd / thu muc chua dau cach):
+  * Lenh: Chuyen cwd sang $env:TEMP, goi truc tiep file exe cua app-image tai D:\HTPT\dist\railway-client\railway-client.exe.
+  * Ket qua: PASS. Ung dung tu tim thay config/client.properties ben canh file thuc thi, khoi dong tien trinh on dinh (Process Id: 14280, IsRunning: True).
+- K4 (Ghi du lieu nguoi dung khi thu muc cai dat bi Read-Only):
+  * Lenh: Kiem tra vi tri tao journal khi chay app-image.
+  * Ket qua: PASS. Journal va lock file duoc tao tai %LOCALAPPDATA%\railway-client\journal\ (C:\Users\khoah\AppData\Local\railway-client\journal\), hoan toan khong ghi vao thu muc cai dat cua ung dung.
+
+5. KIEM TRA TREN MAY WINDOWS KHAC (OTHER WINDOWS MACHINE)
+--------------------------------------------------------------------------------
+- Trang thai: BLOCKED (Ghi nhan trung thuc theo AGENTS.md §6)
+- Ly do: Trong phien lam viec hien tai khong co may tinh vat ly thu hai ket noi mang truc tiep den agent.
+- Giai phap va huong dan kiem tra cho TV6 / Tester:
+  1) Chep file D:\HTPT\dist\railway-client-1.0.0-rc1-win64.zip sang may Windows 10/11 sach (khong can cai Java).
+  2) Giai nen tệp ZIP vao thu muc tuy y (vi du: C:\RailwayClient).
+  3) Chinh sua file C:\RailwayClient\config\client.properties de tro toi dung dia chi IP/Port cua cum backend.
+  4) Chay file C:\RailwayClient\railway-client.exe.
+  5) Xac nhan ung dung hien thi man hinh dat ve binh thuong va ket noi thanh cong den voter/leader.
+
+6. TONG KET BAN GIAO CHO TV6
+--------------------------------------------------------------------------------
+- File ban giao: D:\HTPT\dist\railway-client-1.0.0-rc1-win64.zip
+- SHA256     : 9b443e102f03cb0c008d782c85eb6ff4c95543bba8f9444b24de5222c0cc2d7b
+- Tai lieu   : docs/implementation/client-runbook.md
+- Ghi chu TV1: Frontend da dong bang, luong release chi dung SocketBookingClient, san sang cho TV6 tich hop vao demo release chung. TV1 KHONG tao tag G7 va KHÔNG push len remote.
+================================================================================
