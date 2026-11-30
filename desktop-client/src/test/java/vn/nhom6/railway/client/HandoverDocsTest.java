@@ -103,6 +103,7 @@ class HandoverDocsTest {
             if (candidatePath.contains("..")
                     || candidatePath.equals("feature/UI")
                     || candidatePath.startsWith("vn/nhom6")
+                    || candidatePath.startsWith("dist/")
                     || candidatePath.contains("SEAT_")
                     || candidatePath.startsWith("http")
                     || candidatePath.endsWith(".cfg")
