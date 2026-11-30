@@ -1,0 +1,76 @@
+================================================================================
+NHAT KY KET QUA THUC HIEN TASK TV1-D30 (TV1-D30-result.log)
+DU AN: He thong Ban Ve Tau Cao Toc Phan Tan SE-001 - Nhom 6
+Thanh vien phu trach: TV1 (Khoa - Desktop Client JavaFX, package vn.nhom6.railway.client)
+Thoi diem thuc hien : 2026-11-30 22:04:30 +07:00
+Nhanh Git           : feature/UI
+Base Commit         : c662f21bd4f724c24c3529423d3fb5a9c12bd093
+================================================================================
+
+1. KET QUA DO MOI TRUONG VA TOOLCHAIN (PREFLIGHT)
+--------------------------------------------------------------------------------
+- He dieu hanh: Microsoft Windows 11 Home Single Language (10.0.26300, 64-bit amd64)
+- Java Runtime: OpenJDK 21.0.12.1 (build 21.0.12.1+1-LTS-4)
+- Toolchain JDK: Eclipse Adoptium JDK 21.0.13.9-hotspot (C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot)
+- jpackage: 21.0.13
+- Apache Maven: 3.10.0
+- Nhanh Git: feature/UI (c662f21bd4f724c24c3529423d3fb5a9c12bd093)
+- Git Describe: desktop-client-rc2-d28-19-gc662f21
+- Tag RC Frontend: desktop-client-rc2-d28
+- Tag Release G7: G7 CHƯA CÓ TAG (dang cho TV6 va Truong nhom tao sau khi merge nhanh)
+- Trang thai working tree: SACH (nothing to commit, working tree clean)
+
+2. KIEM TRA GOI PHAT HANH RELEASE D29
+--------------------------------------------------------------------------------
+- Duong dan file ZIP : dist/railway-client-1.0.0-rc1-win64.zip
+- Kich thuoc file    : 66,860,505 bytes (~63.7 MB)
+- Ma băm SHA256 ZIP  : 9b443e102f03cb0c008d782c85eb6ff4c95543bba8f9444b24de5222c0cc2d7b
+- Duong dan launcher : dist/railway-client/railway-client.exe
+- Ma băm SHA256 EXE  : c177a771ae32b21d654342f4f330eab5b0080057b8d00cacc8a64074691c45fe
+- Bang checksums     : dist/SHA256SUMS-client.txt
+- Ket qua Verify goi : PASS 100% (HotSpot JVM Java 21 nhung kem, 0 Mock/Fake, 0 log/journal cu)
+
+3. BANG KET QUA SMOKE TEST (S1 - S8)
+--------------------------------------------------------------------------------
+| Ma Test | Noi Dung Kiem Tra | Ket Qua | Lop Test | Nguon Du Lieu | Chi Tiet & Ghi Nhan |
+|---|---|---|---|---|---|
+| **S1** | Toan ven goi phat hanh (package-client.ps1 -Action Verify) | **PASS** | REAL | REAL | Khop SHA256, 0 Mock/Fake trong JAR, 0 file log cu. |
+| **S2** | Khoi chay ban release (railway-client.exe) | **PASS** | REAL | REAL | Launcher mo on dinh (PID 15996), che do release.mode=true. |
+| **S3a** | Cau hinh placeholder -> fail-fast | **PASS** | REAL | REAL | Bat showConfigErrorScreen khi gap IP 192.168.1.101, khong dung mock. |
+| **S3b** | Nap cau hinh ngoai hop le | **PASS** | REAL | REAL | Nap dung endpoint ngoai tai dist/railway-client/config/client.properties. |
+| **S4** | Vi tri du lieu nguoi dung | **PASS** | REAL | REAL | Journal luu tai %LOCALAPPDATA%\railway-client\journal, thu muc app read-only. |
+| **S5** | Kiem thu hoi quy lop FIXTURE | **PASS** | FIXTURE | FIXTURE | 353 tests run, 322 PASS, 31 SKIPPED (cac test REAL an toan). |
+| **S6** | Kiem thu REAL chi-doc (PING/STATUS/GET_SEATS) | **NOT_RUN** | REAL | REAL | Cum 5 Node backend dang tat (ports 9101..9105 deu False). |
+| **S7** | Kiem thu REAL ghi (BOOK + CANCEL) | **NOT_RUN** | REAL | REAL | Cum backend dang tat, khong du dieu kien an toan theo D27. |
+| **S8** | Bat bien tinh qua Grep | **PASS** | FIXTURE | CODE | 0 java.net/java.sql trong controller/viewmodel, 0 HTTP, 0 SEAT_SOLD, 0 ProcessBuilder. |
+
+4. KET QUA QUET QUYEN RIENG TU VA VE SINH BANG CHUNG
+--------------------------------------------------------------------------------
+- Tong so tep quet: Toan bo cac tep TV1-* trong artifacts/evidence va docs/implementation/client-*.md
+- So mau mat khau/token nhay cam phat hien: 0
+- So dia chi IP rieng that ngoai placeholder: 0 (Cac dia chi su dung deu la 127.0.0.1 hoac placeholder 192.168.1.101..105)
+- Thong tin ca nhan: Khong co ho ten that cua hanh khach (chi su dung ten mau "Hanh khach Test" va "Khoa").
+
+5. DANH MUC BANG CHUNG THIEU
+--------------------------------------------------------------------------------
+- Khong co tep bang chung nao bi thieu cua TV1 (tat ca 88 tep thuc su ton tai va duoc ghi nhan trong TV1-D30-manifest.csv).
+- Cac tai lieu cua thanh vien khac chua co tren repo: docs/implementation/final-demo-checklist.md (TV6), demo-runbook.md (TV6), TV3-D29-notes.md, TV5-D30-notes.md.
+
+6. DANH SACH LOI MOI VA DONG BANG
+--------------------------------------------------------------------------------
+- Loi P0: 0 (Khong co loi P0, khong can sua ma nguon desktop-client/src/main/**, giu nguyen RC2).
+- Loi P1: 0 loi moi phat sinh.
+- Loi P2: Giu nguyen cac van de da biet (xem muc 10 trong client-handover.md).
+
+7. THAM GIA MOC TONG DUYET G8
+--------------------------------------------------------------------------------
+- Trang thai: CHƯA DIỄN RA
+- Vai tro TV1: San sang truc tiep van hanh giao dien Desktop Client theo su dieu phoi cua TV6.
+- May tinh su dung: Windows 11 chay ban dong goi doc lap railway-client-1.0.0-rc1-win64.zip.
+
+8. TONG KET BAN GIAO CHO TRUONG NHOM VA TV6
+--------------------------------------------------------------------------------
+- Handover Client hoan tat: runbook, config, anh, bug list, manifest.
+- Smoke tren release D29: S1-S5 PASS (FIXTURE), S6-S7 NOT_RUN (cum backend dang tat), S8 PASS.
+- Khong tuyen bo AC01-AC10, Raft hay LAN PASS; G8 end-to-end la moc rieng, ket qua G8: CHƯA DIỄN RA.
+================================================================================
