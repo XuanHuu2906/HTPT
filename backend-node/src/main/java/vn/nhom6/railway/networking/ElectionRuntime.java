@@ -211,8 +211,22 @@ public final class ElectionRuntime implements AutoCloseable {
                 this.state = ctx.state();
                 this.core = (PersistentRaftNode) ctx.core();
                 this.raftLoop = ctx.loop();
+                RaftApplyAdapter.EntryApplier baseApplier = bundle.entryApplier();
+                RaftApplyAdapter.EntryApplier loggingApplier = (logIndex, command) -> {
+                    var outcome = baseApplier.applyCommitted(logIndex, command);
+                    if (command instanceof vn.nhom6.railway.booking.BookingCommand.BookTicket book) {
+                        System.out.println("[DB-APPLY] node=" + localId + " logIdx=" + logIndex
+                                + " BOOK seat=" + book.seatId() + " passenger=" + book.passengerName()
+                                + " -> APPLIED_TO_POSTGRES");
+                    } else if (command instanceof vn.nhom6.railway.booking.BookingCommand.CancelTicket cancel) {
+                        System.out.println("[DB-APPLY] node=" + localId + " logIdx=" + logIndex
+                                + " CANCEL ticket=" + cancel.ticketId()
+                                + " -> APPLIED_TO_POSTGRES");
+                    }
+                    return outcome;
+                };
                 this.applyAdapter = new RaftApplyAdapter(
-                        bundle.entryApplier(),
+                        loggingApplier,
                         bookingRepository,
                         core::commitIndex,
                         core::onApplied);
@@ -337,6 +351,8 @@ public final class ElectionRuntime implements AutoCloseable {
                 OptionalLong advanced = commitAdvancer.advance();
                 if (advanced.isPresent()) {
                     long newCommit = advanced.getAsLong();
+                    System.out.println("[RAFT-COMMIT] node=" + localId + " term=" + state.currentTerm()
+                            + " commitIndex=" + newCommit + " (quorum 3/5 ACK)");
                     applyAdapter.advanceCommitIndex(newCommit);
                     election.onCommitIndexAdvanced(newCommit);
                     RaftReplicationService current = replicationRef.get();

@@ -202,11 +202,19 @@ public final class BookingRequestHandler implements HandlerRegistry.BookingHandl
             BookingCommand.BookTicket command = new BookingCommand.BookTicket(
                     requestId, tripId, seatId, passengerName, ticketId, issuedAt);
             ApplyResult result = awaitApply(command);
+            System.out.println("[BOOKING] node=" + leaderId + " BOOK seat=" + seatId
+                    + " passenger=" + passengerName + " req=" + requestId.substring(0, 8)
+                    + " -> " + result.outcome()
+                    + (result.ticketId() != null ? " ticket=" + result.ticketId() : "")
+                    + (result.reasonCode() != null ? " reason=" + result.reasonCode() : "")
+                    + (result.appliedLogIndex() != null ? " logIdx=" + result.appliedLogIndex() : ""));
             return bookResponse(request, requestId, tripId, seatId, result);
         } catch (NotLeaderException exception) {
             return error(request, "NOT_LEADER", "This node is not the current leader",
                     exception.leaderHint(), requestId);
         } catch (NoQuorumException exception) {
+            System.out.println("[BOOKING] node=" + leaderId + " BOOK seat=" + seatId
+                    + " req=" + requestId.substring(0, 8) + " -> NO_QUORUM (<3/5, khong ban ve)");
             return error(request, "NO_QUORUM", "The command could not be committed by a quorum",
                     null, requestId);
         } catch (RequestIdConflictException exception) {
@@ -322,6 +330,10 @@ public final class BookingRequestHandler implements HandlerRegistry.BookingHandl
             BookingCommand.CancelTicket command = new BookingCommand.CancelTicket(
                     requestId, ticketId, cancelledAt);
             ApplyResult result = awaitCancelApply(command);
+            System.out.println("[BOOKING] node=" + leaderId + " CANCEL ticket=" + ticketId
+                    + " req=" + requestId.substring(0, 8) + " -> " + result.outcome()
+                    + (result.reasonCode() != null ? " reason=" + result.reasonCode() : "")
+                    + (result.appliedLogIndex() != null ? " logIdx=" + result.appliedLogIndex() : ""));
             return cancelResponse(request, requestId, ticketId, result);
         } catch (NotLeaderException exception) {
             return error(request, "NOT_LEADER", "This node is not the current leader",

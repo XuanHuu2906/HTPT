@@ -74,8 +74,11 @@ public final class RaftElectionComponent implements AutoCloseable {
         });
         loop.setRemoveOnCancelPolicy(true);
         higherTermHandler = new HigherTermHandler(state, term -> {
+            long prevTerm = state.currentTerm();
             if (core instanceof PersistentRaftNode durable) durable.observeHigherTerm(term);
             else persistence.observeHigherTerm(term);
+            System.out.println("[RAFT-VOTE] node=" + localId + " STEP_DOWN term="
+                    + prevTerm + "->" + term + " role=FOLLOWER");
         }, this::stopHeartbeat, this::timerStart);
         // Commit propagation hook for the replication module (TV4-D16)
         HeartbeatStateCoordinator.CommitPropagationHook commitHook = newCommitIndex -> {
@@ -255,6 +258,11 @@ public final class RaftElectionComponent implements AutoCloseable {
             requireHealthy();
             try {
                 var response = election.handleRequestVote(dto);
+                System.out.println("[RAFT-VOTE] node=" + localId
+                        + (response.voteGranted() ? " VOTE_GRANTED" : " VOTE_DENIED")
+                        + " to=" + dto.getCandidateId()
+                        + " term=" + dto.getTerm()
+                        + " currentTerm=" + state.currentTerm());
                 if (state.role() != vn.nhom6.railway.raft.core.Role.LEADER) stopHeartbeat();
                 timer.onVoteDecision(dto.getTerm(), response.voteGranted());
                 // A leader's stopped timer must be armed even when a higher-term vote is denied.

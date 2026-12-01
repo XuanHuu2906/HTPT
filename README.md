@@ -95,16 +95,17 @@ Dự án được phân bổ chặt chẽ theo 180 nhiệm vụ chi tiết (30 n
 - [x] **Minority Write Safety (TV5-D18):** Khi mạng bị phân vùng 3–2, Leader phía thiểu số (2/5) không bao giờ commit được lệnh ghi; phía đa số (3/5) bầu Leader mới an toàn; khi hàn gắn mạng, log thiểu số bị ghi đè an toàn mà không sinh vé trùng.
 - [x] **Write Availability & NO_QUORUM Policy (TV5-D19):** Giám sát năng lực cam kết dựa trên phản hồi sao chép bền vững, không dựa vào ping đơn. Timeout phân định rõ ràng giữa `NO_QUORUM` và `TIMEOUT_UNKNOWN`. Tuyệt đối không rollback entry chưa commit trên Leader.
 
-### Nghiệp vụ vé & Tính toàn vẹn (Booking & Idempotency)
-- [x] **Sơ đồ 10 ghế cố định:** G01 đến G10 trên chuyến tàu `SE-001`.
-- [x] **Idempotent Booking:** Gửi lại lệnh cùng `requestId` luôn trả về kết quả ban đầu (cùng mã vé `ticketId`), không sinh vé mới, không trừ tiền hay chiếm ghế lần hai.
-- [x] **Trùng `requestId` khác payload:** Tự động phát hiện và từ chối với lỗi `REQUEST_ID_CONFLICT`.
+### Nghiệp vụ vé & Tính toàn vẹn (Booking, Cancel, History & Idempotency)
+- [x] **Sơ đồ 10 ghế cố định:** `G01` đến `G10` trên chuyến tàu `SE-001`, đọc ghế qua `NO_OP` read barrier (`GET_SEATS`).
+- [x] **Đặt vé & Idempotent Booking (`BOOK_TICKET`):** Gửi lại lệnh cùng `requestId` luôn trả về kết quả ban đầu (cùng `ticketId`, `appliedLogIndex`), không sinh vé mới; đổi payload cùng `requestId` bị chặn bằng `REQUEST_ID_CONFLICT`.
+- [x] **Hủy vé & Đặt lại (`CANCEL_TICKET` — SPEC-03 §4.3):** Hủy vé `ACTIVE` qua Raft commit, trả ghế về `AVAILABLE` đồng bộ trên 5 PostgreSQL, hỗ trợ idempotent retry và từ chối `TICKET_NOT_ACTIVE` nếu hủy lại vé đã hủy.
+- [x] **Tra cứu kết quả & Lịch sử vé (`GET_REQUEST_RESULT`, `GET_TICKET_HISTORY` — SPEC-03 §4.4–§4.5):** Tra cứu kết quả theo `requestId` và phân trang lịch sử vé (cả `ACTIVE` lẫn `CANCELLED` kèm `cancelledAt`) qua `NO_OP` read barrier.
 - [x] **State Machine Determinism:** Mọi node khi replay log đều ra trạng thái CSDL giống hệt nhau, không phụ thuộc vào đồng hồ hệ thống.
 
-### Giao thức mạng & Client
+### Giao thức mạng, Quan sát & Demo
 - [x] **TCP Framing:** Mã hóa 4-byte big-endian length prefix, chống phân mảnh khung truyền (TCP fragmentation) và dính gói.
-- [x] **Auto-Redirect:** Client tự động kết nối lại theo `leaderHint` khi gửi nhầm vào node Follower.
-- [x] **Fail-Closed Client:** Khi gặp timeout, Client chuyển trạng thái sang `UNKNOWN` và lưu nhật ký để tra cứu lại, không bao giờ tự báo thất bại hay thành công giả.
+- [x] **Auto-Redirect & Fail-Closed Client:** Client tự động chuyển hướng theo `leaderHint` khi gặp `NOT_LEADER`, bảo toàn `requestId` trong `PersistentPendingJournal` và đánh dấu `UNKNOWN` khi timeout.
+- [x] **Log sự kiện phân tán rõ ràng:** 4 nhóm log chuẩn trên stdout của 5 Node (`[RAFT-VOTE]`/`[RAFT]`, `[RAFT-COMMIT]`, `[DB-APPLY]`, `[BOOKING]`) kết hợp script lọc sạch heartbeat ([`scripts/watch-demo-logs.sh`](scripts/watch-demo-logs.sh)).
 
 ---
 
@@ -132,12 +133,23 @@ docker compose version
 Tại thư mục gốc `railway-distributed-system`:
 
 ```bash
-# Biên dịch và chạy toàn bộ hơn 1.000 bài kiểm thử trên tất cả các module
-mvn -B -ntp clean test
+# Biên dịch và chạy toàn bộ 1.815 bài kiểm thử trên 5 module (0 failure, 0 error; không ghi đè artifacts/evidence)
+mvn -B -ntp test
+```
+
+Chạy kiểm thử JDBC trên **PostgreSQL 16 thật** (144 test DB thực tế trong `backend-node`):
+```bash
+RAILWAY_TEST_JDBC_URL="jdbc:postgresql://127.0.0.1:5433/railway_jdbc_test" \
+RAILWAY_TEST_DB_USER="railway" \
+RAILWAY_TEST_DB_PASSWORD="railway_secret_local_only" \
+mvn -B -ntp -pl backend-node -am test -Drailway.requirePostgres=true
 ```
 
 Chạy riêng các bài kiểm thử đồng thuận Raft quan trọng:
 ```bash
+# Kiểm thử đồng thuận 5 node TCP end-to-end (bầu cử, tranh chấp ghế, failover, 2/5, rejoin)
+mvn -B -ntp -pl backend-node -am test -Dtest="FiveNodeTcpConsensusIntegrationTest"
+
 # Kiểm thử chính sách sẵn sàng ghi & phát hiện NO_QUORUM (TV5-D19)
 mvn -B -ntp -pl backend-node -am test -Dtest="WriteAvailabilityPolicyTest"
 
@@ -170,20 +182,30 @@ Các database được ánh xạ port ra máy chủ (host):
 
 ---
 
-### 6.3. Khởi chạy 5 Backend Nodes
+### 6.3. Khởi chạy trọn bộ cụm 10 Container Docker & 3 Cửa sổ Demo (Nhanh nhất)
 
-Có 2 phương thức vận hành:
-
-#### Cách 1: Chạy toàn bộ 5 Node qua Docker Compose
+#### Cách 1: Chạy trọn bộ trên 1 máy (10 container: 5 Backend Nodes + 5 PostgreSQL 16)
 ```bash
-docker compose -f docker/compose.dev.yml --profile all up -d --build
+# Khởi động đủ 5 PostgreSQL 16 + 5 Backend Nodes (cổng Client 9101..9105, DB 5433..5437)
+docker compose -f docker/compose.dev.yml --profile nodes up -d --build
+
+# Xem log trực tiếp cả 5 node (lọc sạch heartbeat 150ms, chỉ hiện bầu cử / commit / DB apply / booking)
+./scripts/watch-demo-logs.sh
+
+# Dừng cụm và xóa sạch dữ liệu tạm (reset về 10 ghế trống)
+docker compose -f docker/compose.dev.yml --profile nodes down -v
 ```
 
-#### Cách 2: Chạy trực tiếp từ dòng lệnh Maven / Java
-Thiết lập các biến môi trường tương ứng cho từng Node (ví dụ Node 1):
+Trên Linux có sẵn tiện ích mở trọn bộ **Docker + JavaFX Monitor + JavaFX Client + Live 5-Node Logs** bằng 1 lệnh duy nhất:
+```bash
+./scripts/start-demo-local.sh
+```
+
+#### Cách 2: Chạy trực tiếp từ dòng lệnh Maven / Java (hoặc triển khai 6 Laptop LAN)
+Xem cấu hình mẫu tại [`configs/lan/node-1.properties`](configs/lan/node-1.properties) – `node-5.properties` và [`docs/specs/08-DEPLOYMENT.md`](docs/specs/08-DEPLOYMENT.md). Ví dụ chạy Node 1 local:
 ```bash
 export NODE_ID=node-1
-export DB_HOST=localhost
+export DB_HOST=127.0.0.1
 export DB_PORT=5433
 export DB_NAME=railway_node1
 export DB_USER=railway
@@ -254,6 +276,9 @@ Tất cả các quyết định thiết kế và biên bản nghiệm thu đư�
 - [SPEC-07: Chiến lược kiểm thử & Ma trận nghiệm thu](docs/specs/07-TESTING.md).
 - [SPEC-08: Kế hoạch triển khai Docker & Mạng LAN](docs/specs/08-DEPLOYMENT.md).
 - [AGENTS.md](AGENTS.md) — Quy tắc làm việc nghiêm ngặt dành cho AI Coding Agents.
+- [Kịch bản Demo & Phản biện Nhóm 6](docs/DEMO-RUNBOOK-NHOM6.md) — Timeline 12 phút, bố cục 3 cửa sổ, lời thoại giải thích Leader crash / 2/5 và 7 câu Q&A.
+- [Thuyết minh Raft Election & Recovery (TV5-D29)](docs/implementation/TV5-D29-notes.md) — Sơ đồ tuần tự `Term 4 → 5`, majority 3/5 và chứng minh 2/5 không bán vé.
+- [Tổng duyệt Failover & Bàn giao (TV5-D30)](docs/implementation/TV5-D30-notes.md) — Biên bản kiểm chứng cuối cùng.
 - [Ghi chép kỹ thuật TV5-D19](docs/implementation/TV5-D19-notes.md) — Báo cáo triển khai chính sách `WriteAvailabilityPolicy` và `NO_QUORUM`.
 
 ---
