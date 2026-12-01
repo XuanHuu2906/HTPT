@@ -117,9 +117,17 @@ public class PendingRequestRetryTest {
     @AfterAll
     static void exportTraceCsv() {
         try {
-            Path csvPath = Paths.get("artifacts/evidence/D22/TV1-D22-requestid-trace.csv").toAbsolutePath();
-            if (csvPath.toString().contains("desktop-client")) {
-                csvPath = Paths.get("../artifacts/evidence/D22/TV1-D22-requestid-trace.csv").toAbsolutePath();
+            Path csvPath;
+            if (Boolean.getBoolean("ui.evidence")) {
+                csvPath = Paths.get("artifacts/evidence/D22/TV1-D22-requestid-trace.csv").toAbsolutePath();
+                if (csvPath.toString().contains("desktop-client")) {
+                    csvPath = Paths.get("../artifacts/evidence/D22/TV1-D22-requestid-trace.csv").toAbsolutePath();
+                }
+            } else {
+                csvPath = Paths.get("target/test-evidence/D22/TV1-D22-requestid-trace.csv").toAbsolutePath();
+            }
+            if (csvPath.getParent() != null) {
+                java.nio.file.Files.createDirectories(csvPath.getParent());
             }
             FakeNodeServer.writeTraceCsv(csvPath, globalTraceLog);
             System.out.println("[EVIDENCE D22] Đã xuất file CSV thành công: " + csvPath + " (" + globalTraceLog.size() + " bản ghi)");

@@ -65,6 +65,12 @@ public class LanFaultUiScenarioTest {
     private static final Path EVIDENCE_CSV = resolveEvidencePath("artifacts/evidence/D26/TV1-D26-ui-timeline.csv");
 
     private static Path resolveEvidencePath(String relPath) {
+        if (!Boolean.getBoolean("ui.evidence")) {
+            String stripped = relPath.startsWith("artifacts/evidence/")
+                    ? relPath.substring("artifacts/evidence/".length())
+                    : relPath;
+            return Paths.get("target/test-evidence").resolve(stripped);
+        }
         Path direct = Paths.get(relPath);
         if (Files.exists(Paths.get("artifacts")) || Files.exists(Paths.get(".git"))) {
             return direct;

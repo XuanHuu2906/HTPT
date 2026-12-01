@@ -189,7 +189,9 @@ public class ClientRegressionTest {
     private static final ThreadLocal<String> CURRENT_TEST_KEY = new ThreadLocal<>();
     private static final ThreadLocal<String> CURRENT_REG_ID = new ThreadLocal<>();
 
-    private static final Path CSV_OUTPUT_PATH = resolveProjectPath("artifacts/evidence/D27/TV1-D27-regression-results.csv");
+    private static final Path CSV_OUTPUT_PATH = Boolean.getBoolean("ui.evidence")
+            ? resolveProjectPath("artifacts/evidence/D27/TV1-D27-regression-results.csv")
+            : Paths.get("target/test-evidence/D27/TV1-D27-regression-results.csv").toAbsolutePath().normalize();
 
     private final List<AutoCloseable> resources = new ArrayList<>();
 

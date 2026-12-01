@@ -27,9 +27,15 @@ public class TicketLookupUiEvidenceTest {
     @Test
     @DisplayName("Tạo 4 ảnh bằng chứng giao diện tra cứu vé cho TASK TV1-D24")
     void generateD24UiEvidenceImages() throws IOException {
-        File outDir = new File("artifacts/evidence/D24").getAbsoluteFile();
-        if (outDir.getPath().contains("desktop-client")) {
-            outDir = new File("../artifacts/evidence/D24").getAbsoluteFile();
+        boolean writeTrackedEvidence = Boolean.getBoolean("ui.evidence");
+        File outDir;
+        if (writeTrackedEvidence) {
+            outDir = new File("artifacts/evidence/D24").getAbsoluteFile();
+            if (outDir.getPath().contains("desktop-client")) {
+                outDir = new File("../artifacts/evidence/D24").getAbsoluteFile();
+            }
+        } else {
+            outDir = new File("target/test-evidence/D24").getAbsoluteFile();
         }
         if (!outDir.exists()) {
             outDir.mkdirs();

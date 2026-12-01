@@ -6,8 +6,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,7 +23,10 @@ import vn.nhom6.railway.booking.BookingStateMachine;
 import vn.nhom6.railway.booking.ConnectionFactory;
 
 /** PostgreSQL repository that applies each committed booking command atomically. */
-public final class JdbcBookingRepository implements BookingRepository, BookingRequestHandler.SeatSnapshotReader {
+public final class JdbcBookingRepository
+        implements BookingRepository,
+                   BookingRequestHandler.SeatSnapshotReader,
+                   BookingRequestHandler.TicketHistoryReader {
     private static final Logger LOGGER =
             Logger.getLogger(JdbcBookingRepository.class.getName());
     private static final String TRIP_ID = "SE-001";
@@ -524,6 +529,65 @@ public final class JdbcBookingRepository implements BookingRepository, BookingRe
             }
         }
         return Collections.unmodifiableMap(seats);
+    }
+
+    @Override
+    public BookingRequestHandler.TicketHistoryPage readHistory(
+            String tripId, long afterLogIndex, int limit) {
+        BookingCommand.requireValidTripId(tripId);
+        if (afterLogIndex < 0) {
+            throw new IllegalArgumentException("afterLogIndex must be >= 0");
+        }
+        if (limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("limit must be between 1 and 100");
+        }
+        List<BookingRequestHandler.TicketHistoryItem> rows = new ArrayList<>(limit + 1);
+        try (Connection connection = connectionProvider.getConnection();
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT r.applied_log_index, t.ticket_id, t.seat_id, t.passenger_name, "
+                                + "t.status, t.issued_at, t.cancelled_at "
+                                + "FROM tickets t "
+                                + "JOIN request_results r "
+                                + "  ON r.ticket_id = t.ticket_id "
+                                + " AND r.command_type = 'BOOK_TICKET' "
+                                + " AND r.state = 'APPLIED_SUCCESS' "
+                                + "WHERE t.trip_id = ? "
+                                + "  AND r.applied_log_index > ? "
+                                + "ORDER BY r.applied_log_index ASC "
+                                + "LIMIT ?")) {
+            statement.setString(1, tripId);
+            statement.setLong(2, afterLogIndex);
+            statement.setInt(3, limit + 1);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    long bookLogIndex = rs.getLong(1);
+                    String ticketId = rs.getString(2);
+                    String seatId = rs.getString(3);
+                    String passengerName = rs.getString(4);
+                    String status = rs.getString(5);
+                    Timestamp issuedTs = rs.getTimestamp(6);
+                    Timestamp cancelledTs = rs.getTimestamp(7);
+                    rows.add(new BookingRequestHandler.TicketHistoryItem(
+                            bookLogIndex,
+                            ticketId,
+                            seatId,
+                            passengerName,
+                            status,
+                            issuedTs.toInstant(),
+                            cancelledTs != null ? cancelledTs.toInstant() : null));
+                }
+            }
+        } catch (SQLException exception) {
+            throw storageFailure("read ticket history", exception);
+        }
+        boolean hasMore = rows.size() > limit;
+        List<BookingRequestHandler.TicketHistoryItem> pageItems = hasMore
+                ? List.copyOf(rows.subList(0, limit))
+                : List.copyOf(rows);
+        String nextCursor = (hasMore && !pageItems.isEmpty())
+                ? String.valueOf(pageItems.get(pageItems.size() - 1).bookLogIndex())
+                : null;
+        return new BookingRequestHandler.TicketHistoryPage(pageItems, nextCursor);
     }
 
     private static void rollback(Connection connection, Throwable failure) {

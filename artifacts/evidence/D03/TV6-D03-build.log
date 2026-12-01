@@ -1,0 +1,41 @@
+================================================================================
+TV6-D03 — GATE G1 BUILD & REACTOR VERIFICATION LOG
+================================================================================
+Timestamp (UTC)      : 2026-12-01T08:31:18Z
+Environment          : Linux (host verification)
+Git Branch           : Huu
+Reference Script     : scripts/verify-g1-build.ps1 (Windows PowerShell script — NOT_RUN on Linux)
+Reference Notes      : docs/implementation/TV6-D02-notes.md, artifacts/evidence/D02/TV6-D02-verify-g1-build.log
+
+--------------------------------------------------------------------------------
+1. MAVEN REACTOR VALIDATE & TEST-COMPILE
+--------------------------------------------------------------------------------
+Command:
+  mvn -B -ntp validate test-compile
+
+Reactor Summary for railway-distributed-system 1.0.0-SNAPSHOT:
+  railway-distributed-system ......................... SUCCESS [  0.001 s]
+  shared ............................................. SUCCESS [  0.266 s]
+  backend-node ....................................... SUCCESS [  0.049 s]
+  desktop-client ..................................... SUCCESS [  0.045 s]
+  desktop-monitor .................................... SUCCESS [  0.024 s]
+  integration-tests .................................. SUCCESS [  0.023 s]
+
+Result:
+  BUILD SUCCESS (Total time: 0.470 s)
+
+--------------------------------------------------------------------------------
+2. MODULE STRUCTURE CHECK (SPEC-00 / SPEC-02 / SPEC-08)
+--------------------------------------------------------------------------------
+  - shared            : PRESENT & COMPILED (protocol v1 DTOs, codec, framing)
+  - backend-node      : PRESENT & COMPILED (TCP server, Raft election/replication, booking, JDBC)
+  - desktop-client    : PRESENT & COMPILED (JavaFX client, socket client, pending journal)
+  - desktop-monitor   : PRESENT & COMPILED (JavaFX non-voter monitor)
+  - integration-tests : PRESENT & COMPILED (end-to-end & contract harnesses)
+
+--------------------------------------------------------------------------------
+3. VERDICT
+--------------------------------------------------------------------------------
+  - Maven Reactor Build (6 POMs / 5 modules) : PASS
+  - Windows PowerShell wrapper (.ps1)        : NOT_RUN on Linux (verified via equivalent mvn command)
+================================================================================

@@ -98,7 +98,11 @@ public class NodeMain implements AutoCloseable {
         });
         try {
             var node = new NodeMain(config, new UnavailableBookingService(), runtime.election(),
-                    persistentHandler(config, runtime.commandSubmitter(), runtime.readBarrier()));
+                    persistentHandler(
+                            config,
+                            runtime.commandSubmitter(),
+                            runtime.cancelCommandSubmitter(),
+                            runtime.readBarrier()));
             node.ownedElectionRuntime = runtime;
             node.clientRegistry.register(MessageType.GET_REQUEST_RESULT,
                     req -> runtime.getRequestResultHandler().handleEnvelope(req, config.nodeId()));
@@ -116,13 +120,17 @@ public class NodeMain implements AutoCloseable {
             ElectionRuntime runtime,
             vn.nhom6.railway.booking.BookingRepository repository,
             BookingRequestHandler.SeatSnapshotReader seatSnapshotReader) {
+        BookingRequestHandler.TicketHistoryReader historyReader =
+                repository instanceof BookingRequestHandler.TicketHistoryReader thr ? thr : null;
         var handler = new BookingRequestHandler(
                 runtime.commandSubmitter(),
+                runtime.cancelCommandSubmitter(),
                 runtime.readBarrier(),
                 () -> UUID.randomUUID().toString(),
                 Clock.systemUTC(),
                 repository,
                 seatSnapshotReader,
+                historyReader,
                 config.nodeId(),
                 Duration.ofSeconds(3));
         var node = new NodeMain(config, new UnavailableBookingService(), runtime.election(), handler);
@@ -135,10 +143,26 @@ public class NodeMain implements AutoCloseable {
     private static BookingRequestHandler persistentHandler(NodeConfig config,
             BookingRequestHandler.CommandSubmitter submitter,
             BookingRequestHandler.ReadBarrier barrier) {
+        return persistentHandler(config, submitter, null, barrier);
+    }
+
+    private static BookingRequestHandler persistentHandler(NodeConfig config,
+            BookingRequestHandler.CommandSubmitter submitter,
+            BookingRequestHandler.CancelCommandSubmitter cancelSubmitter,
+            BookingRequestHandler.ReadBarrier barrier) {
         var repository = new JdbcBookingRepository(new ConnectionFactory(
                 Objects.requireNonNull(config.dbConfig(), "Persistent booking requires DB configuration")));
-        return new BookingRequestHandler(submitter, barrier, () -> UUID.randomUUID().toString(),
-                Clock.systemUTC(), repository, config.nodeId(), Duration.ofSeconds(3));
+        return new BookingRequestHandler(
+                submitter,
+                cancelSubmitter,
+                barrier,
+                () -> UUID.randomUUID().toString(),
+                Clock.systemUTC(),
+                repository,
+                repository,
+                repository,
+                config.nodeId(),
+                Duration.ofSeconds(3));
     }
 
     private NodeMain(NodeConfig config, BookingService bookingService,

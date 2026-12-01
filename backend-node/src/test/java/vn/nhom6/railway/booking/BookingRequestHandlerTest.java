@@ -400,6 +400,234 @@ class BookingRequestHandlerTest {
         }
     }
 
+    @Test
+    void registersP1HandlersWhenWired() {
+        FakeRepository repository = new FakeRepository();
+        BookingRequestHandler handler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> new CompletableFuture<>(),
+                successfulBarrier(repository),
+                () -> "ticket-test-1",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                (tripId, afterLogIndex, limit) -> new BookingRequestHandler.TicketHistoryPage(List.of(), null),
+                "node-1",
+                TEST_TIMEOUT);
+        HandlerRegistry registry = handler.register(new HandlerRegistry());
+
+        assertTrue(registry.hasHandler(MessageType.BOOK_TICKET));
+        assertTrue(registry.hasHandler(MessageType.GET_SEATS));
+        assertTrue(registry.hasHandler(MessageType.CANCEL_TICKET));
+        assertTrue(registry.hasHandler(MessageType.GET_TICKET_HISTORY));
+    }
+
+    @Test
+    void test12_cancelTicket_confirmedRejectedInvalidAndFailures() {
+        FakeRepository repository = new FakeRepository();
+        AtomicReference<BookingCommand.CancelTicket> captured = new AtomicReference<>();
+        AtomicInteger calls = new AtomicInteger();
+
+        BookingRequestHandler okHandler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> {
+                    calls.incrementAndGet();
+                    captured.set(command);
+                    if ("ticket-active".equals(command.ticketId())) {
+                        return CompletableFuture.completedFuture(
+                                ApplyResult.cancelConfirmed(command.requestId(), command.ticketId(), 7L));
+                    }
+                    return CompletableFuture.completedFuture(
+                            ApplyResult.cancelRejected(command.requestId(), command.ticketId(), 8L));
+                },
+                successfulBarrier(repository),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                null,
+                "node-1",
+                TEST_TIMEOUT);
+
+        MessageEnvelope<?> confirmed = okHandler.handleBooking(request(
+                MessageType.CANCEL_TICKET,
+                "{\"requestId\":\"" + REQUEST_1 + "\",\"ticketId\":\"ticket-active\"}"));
+        assertEquals(MessageType.CANCEL_TICKET_RESPONSE, confirmed.getType());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> confirmedPayload = MAPPER.convertValue(confirmed.getPayload(), Map.class);
+        assertEquals(REQUEST_1, confirmedPayload.get("requestId"));
+        assertEquals("CONFIRMED", confirmedPayload.get("outcome"));
+        assertEquals("ticket-active", confirmedPayload.get("ticketId"));
+        assertNull(confirmedPayload.get("reasonCode"));
+        assertEquals(7L, ((Number) confirmedPayload.get("appliedLogIndex")).longValue());
+        assertEquals(FIXED_TIME, captured.get().cancelledAt());
+
+        MessageEnvelope<?> rejected = okHandler.handleBooking(request(
+                MessageType.CANCEL_TICKET,
+                "{\"requestId\":\"" + REQUEST_2 + "\",\"ticketId\":\"ticket-gone\"}"));
+        assertEquals(MessageType.CANCEL_TICKET_RESPONSE, rejected.getType());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> rejectedPayload = MAPPER.convertValue(rejected.getPayload(), Map.class);
+        assertEquals("REJECTED", rejectedPayload.get("outcome"));
+        assertEquals("ticket-gone", rejectedPayload.get("ticketId"));
+        assertEquals(ApplyResult.TICKET_NOT_ACTIVE, rejectedPayload.get("reasonCode"));
+        assertEquals(8L, ((Number) rejectedPayload.get("appliedLogIndex")).longValue());
+
+        int callsBeforeInvalid = calls.get();
+        for (String bad : List.of(
+                "{\"requestId\":\"not-a-uuid\",\"ticketId\":\"ticket-active\"}",
+                "{\"requestId\":\"" + REQUEST_3 + "\"}",
+                "{\"requestId\":\"" + REQUEST_3 + "\",\"ticketId\":\"\"}",
+                "{\"requestId\":\"" + REQUEST_3 + "\",\"ticketId\":\"ticket-active\",\"extra\":true}")) {
+            assertError("INVALID_REQUEST", okHandler.handleBooking(request(MessageType.CANCEL_TICKET, bad)));
+        }
+        assertEquals(callsBeforeInvalid, calls.get());
+
+        BookingRequestHandler notLeaderHandler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> CompletableFuture.failedFuture(new BookingRequestHandler.NotLeaderException("node-2")),
+                successfulBarrier(repository),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                null,
+                "node-1",
+                TEST_TIMEOUT);
+        MessageEnvelope<?> notLeaderResp = notLeaderHandler.handleBooking(request(
+                MessageType.CANCEL_TICKET,
+                "{\"requestId\":\"" + REQUEST_1 + "\",\"ticketId\":\"ticket-active\"}"));
+        assertError("NOT_LEADER", notLeaderResp);
+        assertEquals("node-2", errorPayload(notLeaderResp).getLeaderHint());
+
+        BookingRequestHandler noQuorumHandler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> CompletableFuture.failedFuture(new BookingRequestHandler.NoQuorumException()),
+                successfulBarrier(repository),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                null,
+                "node-1",
+                TEST_TIMEOUT);
+        assertError("NO_QUORUM", noQuorumHandler.handleBooking(request(
+                MessageType.CANCEL_TICKET,
+                "{\"requestId\":\"" + REQUEST_1 + "\",\"ticketId\":\"ticket-active\"}")));
+
+        BookingRequestHandler timeoutHandler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> new CompletableFuture<>(),
+                successfulBarrier(repository),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                null,
+                "node-1",
+                Duration.ofMillis(40));
+        MessageEnvelope<?> unknownResp = timeoutHandler.handleBooking(request(
+                MessageType.CANCEL_TICKET,
+                "{\"requestId\":\"" + REQUEST_1 + "\",\"ticketId\":\"ticket-active\"}"));
+        assertEquals(MessageType.CANCEL_TICKET_RESPONSE, unknownResp.getType());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> unknownPayload = MAPPER.convertValue(unknownResp.getPayload(), Map.class);
+        assertEquals("UNKNOWN", unknownPayload.get("outcome"));
+        assertNull(unknownPayload.get("appliedLogIndex"));
+    }
+
+    @Test
+    void test13_getTicketHistory_paginatedValidationAndFailures() {
+        FakeRepository repository = new FakeRepository();
+        for (long idx = 1; idx <= 9; idx++) {
+            repository.applyAtomically(idx, new BookingCommand.NoOp());
+        }
+        BookingRequestHandler.TicketHistoryItem item1 = new BookingRequestHandler.TicketHistoryItem(
+                3L, "ticket-1", "G01", "Linh", "CANCELLED",
+                Instant.parse("2026-11-11T00:00:00.123Z"), Instant.parse("2026-11-11T00:01:00.000Z"));
+        BookingRequestHandler.TicketHistoryItem item2 = new BookingRequestHandler.TicketHistoryItem(
+                5L, "ticket-2", "G02", "Minh", "ACTIVE",
+                Instant.parse("2026-11-11T00:02:00.000Z"), null);
+
+        BookingRequestHandler.TicketHistoryReader reader = (tripId, afterLogIndex, limit) -> {
+            assertEquals("SE-001", tripId);
+            if (afterLogIndex == 0L && limit == 1) {
+                return new BookingRequestHandler.TicketHistoryPage(List.of(item1), "3");
+            }
+            if (afterLogIndex == 3L && limit == 1) {
+                return new BookingRequestHandler.TicketHistoryPage(List.of(item2), null);
+            }
+            return new BookingRequestHandler.TicketHistoryPage(List.of(item1, item2), null);
+        };
+
+        BookingRequestHandler handler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> new CompletableFuture<>(),
+                timeout -> CompletableFuture.completedFuture(
+                        new BookingRequestHandler.ReadBarrierResult(9L, "node-1")),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                reader,
+                "node-1",
+                TEST_TIMEOUT);
+
+        MessageEnvelope<?> page1 = handler.handleBooking(request(
+                MessageType.GET_TICKET_HISTORY,
+                "{\"tripId\":\"SE-001\",\"limit\":1,\"cursor\":null}"));
+        assertEquals(MessageType.GET_TICKET_HISTORY_RESPONSE, page1.getType());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> p1 = MAPPER.convertValue(page1.getPayload(), Map.class);
+        assertEquals("SE-001", p1.get("tripId"));
+        assertEquals("3", p1.get("nextCursor"));
+        assertEquals(9L, ((Number) p1.get("readIndex")).longValue());
+        assertEquals("node-1", p1.get("leaderId"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tickets1 = (List<Map<String, Object>>) p1.get("tickets");
+        assertEquals(1, tickets1.size());
+        assertEquals("ticket-1", tickets1.get(0).get("ticketId"));
+        assertEquals("CANCELLED", tickets1.get(0).get("status"));
+
+        MessageEnvelope<?> page2 = handler.handleBooking(request(
+                MessageType.GET_TICKET_HISTORY,
+                "{\"tripId\":\"SE-001\",\"limit\":1,\"cursor\":\"3\"}"));
+        assertEquals(MessageType.GET_TICKET_HISTORY_RESPONSE, page2.getType());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> p2 = MAPPER.convertValue(page2.getPayload(), Map.class);
+        assertNull(p2.get("nextCursor"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tickets2 = (List<Map<String, Object>>) p2.get("tickets");
+        assertEquals(1, tickets2.size());
+        assertEquals("ticket-2", tickets2.get(0).get("ticketId"));
+        assertNull(tickets2.get(0).get("cancelledAt"));
+
+        for (String bad : List.of(
+                "{\"tripId\":\"SE-999\",\"limit\":10,\"cursor\":null}",
+                "{\"tripId\":\"SE-001\",\"limit\":0,\"cursor\":null}",
+                "{\"tripId\":\"SE-001\",\"limit\":101,\"cursor\":null}",
+                "{\"tripId\":\"SE-001\",\"limit\":10,\"cursor\":\"0\"}",
+                "{\"tripId\":\"SE-001\",\"limit\":10,\"cursor\":\"abc\"}",
+                "{\"tripId\":\"SE-001\",\"limit\":10}")) {
+            assertError("INVALID_REQUEST", handler.handleBooking(request(MessageType.GET_TICKET_HISTORY, bad)));
+        }
+
+        BookingRequestHandler readUnavailableHandler = new BookingRequestHandler(
+                command -> new CompletableFuture<>(),
+                command -> new CompletableFuture<>(),
+                timeout -> CompletableFuture.failedFuture(new BookingRequestHandler.ReadUnavailableException("barrier failed")),
+                () -> "ticket-unused",
+                Clock.fixed(FIXED_TIME, ZoneOffset.UTC),
+                repository,
+                repository::snapshot,
+                reader,
+                "node-1",
+                TEST_TIMEOUT);
+        assertError("READ_UNAVAILABLE", readUnavailableHandler.handleBooking(request(
+                MessageType.GET_TICKET_HISTORY,
+                "{\"tripId\":\"SE-001\",\"limit\":10,\"cursor\":null}")));
+    }
+
     private static BookingRequestHandler handler(
             BookingRequestHandler.CommandSubmitter submitter,
             BookingRequestHandler.ReadBarrier readBarrier,
