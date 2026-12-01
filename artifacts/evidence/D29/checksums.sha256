@@ -1,0 +1,123 @@
+# TV6-D29 — Offline demo/runbook/checksum evidence
+# Date: 2026-11-30 Asia/Saigon; timestamps below are UTC.
+# Candidate D28: 2ddc0b533932cad357ef97a7c296b95a9388ea9f; not a released G7 tag.
+# Submission: exactly scripts/demo-reset-all.ps1, docs/implementation/demo-runbook.md,
+# artifacts/evidence/D29/checksums.sha256. dist/ outputs are local/ignored.
+# Format: SHA256 lowercase, two spaces, repository-relative path; UTF-8/LF.
+# This file excludes itself. Hash matches prove integrity, not approval/acceptance.
+# Verify from repository root:
+# .\scripts\demo-reset-all.ps1 -Action Verify -ChecksumRoot . -ManifestPath .\artifacts\evidence\D29\checksums.sha256
+#
+# COMMANDS/ACTUAL EXITS (Windows PowerShell 5.1; Docker Engine 29.4.3; Maven 3.9.11):
+# SelfTest (final script): exit 0, 13 synthetic/fake cases PASS; real faults NOT_RUN.
+# Default Plan (final script): exit 0; no container/SQL/storage mutation.
+# docker build --pull=false --label org.opencontainers.image.revision=<candidate>
+#   -t railway-backend-node:tv6-d29-d28 -f <clean-candidate>/docker/Dockerfile.backend <clean-candidate>
+# Actual Docker build exit 0; Dockerfile build uses -DskipTests, not a test PASS.
+# Initial monitor: mvn -o -B -ntp -pl desktop-monitor -am install -DskipTests -> exit 1
+#   missing cached maven-install-plugin:3.1.2; no change to project POM/plugin versions.
+# Recovered: mvn -o -B -ntp -pl desktop-monitor -am package -DskipTests -> actual exit 0.
+#   JAR release 21, build JDK 25 already available; GUI/runtime offline not verified.
+# Package final:
+# .\scripts\demo-reset-all.ps1 -Action Package -CandidateRevision 2ddc0b533932cad357ef97a7c296b95a9388ea9f
+#   -BundlePath D:\HTPT\dist\railway-offline-d28-v2 -BackendImage railway-backend-node:tv6-d29-d28
+#   -ResultLog <TEMP>/railway-tv6-d29/package-v2.log
+# Actual Package exit 2 = INCOMPLETE, not runtime/command error; both images exported.
+# Checksum generator CLI/verify CLI tested independently on preflight: actual exits 0/0.
+# Generated Compose config --quiet: exit 0, no fixed global resource names / host DB ports.
+# ZIP v1 extracted to a different TEMP path: integrity exit 0 for 476 files;
+#   relocated Compose config exit 0; readiness exit 2, missing Desktop runtimes.
+# Existing destination negative control: exit 1, no overwrite.
+# v2 only tightens refusal of pre-existing unlabeled volumes named after NextProject;
+# final self-tests and package/checksum run again on the final script hash below.
+#
+# NGHIEM THU:
+# DAT: scripts/self-test/plan, real D28 image build/export, ZIP generation, checksums/Compose.
+# KHÔNG ĐẠT — start/stop/reset thật: NOT_RUN, ports 9101..9105/9201..9205 occupied by
+#   existing railway-backend-node-* cluster. No takeover/stop/reset of that cluster.
+#   Fake lifecycle/plan success does not prove real five-node genesis/quorum/recovery.
+# KHÔNG ĐẠT — Client offline: BLOCKED, actual TV1-D29 ZIP + checksum + reviewed revision absent.
+# KHÔNG ĐẠT — Monitor offline: BLOCKED, runtime Windows 21 / launcher/lib package not supplied;
+#   source/JAR build success alone is insufficient. Prepare runtime, verify dependencies and launch offline.
+# KHÔNG ĐẠT — final offline demo: INCOMPLETE, actual Package/Verify exit 2.
+# KHÔNG ĐẠT — G7 / LAN acceptance: NOT_RUN; six-laptop session and D28 approval receipts missing.
+# Keep D28 AC05 conditional-regression and freeze-evidence blockers OPEN; this task does not close them.
+# Reset implementation: stop all five Node+PG, use fresh NextProject with five new volumes,
+# preserve previous volumes and UNKNOWN client journals; no volume removal, SQL reset or prune.
+# No tag, push, merge, real booking/fault/GUI acceptance executed in this task.
+# The final ZIP is a preparation bundle, not a complete released installer.
+#
+e60a9efe2acbb00801c7d54c41501136dd6d92bfddb058c4ab06d73d2f32bb35  scripts/demo-reset-all.ps1
+55aece0597f7ff58a3e38faa83414556de8d2a1c787b08909b9168ed0bcafeff  docs/implementation/demo-runbook.md
+2ccb1574d1833323d2b74a03f6cef02437b0f09e020333e9496dcec282899bb1  dist/railway-offline-d28-v2.zip
+
+# ACTUAL LOG: selftest-final.log SHA256=fe596ba5dc34b169a526a64bc061cf5bee733ab831e76e96d109b2f1e1a6ff3c
+# 2026-11-29T17:38:47.6199633Z TV6-D29 action=SelfTest checkerSHA256=E60A9EFE2ACBB00801C7D54C41501136DD6D92BFDDB058C4AB06D73D2F32BB35
+# 2026-11-29T17:38:47.6884509Z SELFTEST PASS isolated project
+# 2026-11-29T17:38:47.7323164Z SELFTEST PASS refuses shared project
+# 2026-11-29T17:38:47.8154504Z DOCKER compose -p railway-demo-old -f compose.json stop --timeout 20
+# 2026-11-29T17:38:47.8417863Z DOCKER compose -p railway-demo-old -f compose.json stop --timeout 20
+# 2026-11-29T17:38:47.8613514Z DOCKER compose -p railway-demo-new -f compose.json up -d --no-build --pull never
+# 2026-11-29T17:38:48.0208337Z CHECKSUMS_GENERATED count=1 root=C:\Users\dattr\AppData\Local\Temp\railway-d29-selftest-a00adbba3ca64c7194005610087e92a5
+# 2026-11-29T17:38:48.0543524Z CHECKSUM_VERIFY PASS count=1 (integrity only; not release approval)
+# 2026-11-29T17:38:48.1223476Z SELFTEST PASS count=13; synthetic files/fake Docker only; real lifecycle/GUI/G7 NOT_RUN
+# 2026-11-29T17:38:48.1248477Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: plan-final.log SHA256=e47cad9b7fb14bec18fa318e17b942855f5e61bd022b8683f31921f9d02967fe
+# 2026-11-29T17:38:49.0692366Z TV6-D29 action=Plan checkerSHA256=E60A9EFE2ACBB00801C7D54C41501136DD6D92BFDDB058C4AB06D73D2F32BB35
+# 2026-11-29T17:38:49.1461233Z DRY_RUN docker compose -p railway-demo-d29 -f D:\HTPT\dist\railway-offline-candidate\compose.json stop --timeout 20
+# 2026-11-29T17:38:49.1481222Z DRY_RUN docker compose -p railway-demo-next -f D:\HTPT\dist\railway-offline-candidate\compose.json up -d --no-build --pull never
+# 2026-11-29T17:38:49.1506227Z REAL_LIFECYCLE NOT_RUN; no containers, volumes or client journals changed
+# 2026-11-29T17:38:49.1546227Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: package-v2.log SHA256=1327ad9b27179450449bd19e0438a9078f9415835b5bfe69deb0a4e425873629
+# 2026-11-29T17:38:49.9684370Z TV6-D29 action=Package checkerSHA256=E60A9EFE2ACBB00801C7D54C41501136DD6D92BFDDB058C4AB06D73D2F32BB35
+# 2026-11-29T17:38:58.2092619Z IMAGE_EXPORTED kind=backend id=sha256:11a8e976d25bef3bf84eb340a92fe7cf09ea5ba9cf03c690f53f74ac50970de4 candidate=2ddc0b533932cad357ef97a7c296b95a9388ea9f
+# 2026-11-29T17:39:05.0896309Z IMAGE_EXPORTED kind=postgres id=sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36 candidate=2ddc0b533932cad357ef97a7c296b95a9388ea9f
+# 2026-11-29T17:39:09.2382343Z CHECKSUMS_GENERATED count=476 root=D:\HTPT\dist\railway-offline-d28-v2
+# 2026-11-29T17:39:14.5453283Z CHECKSUM_VERIFY PASS count=476 (integrity only; not release approval)
+# 2026-11-29T17:39:27.2536410Z PACKAGE_ARCHIVE=D:\HTPT\dist\railway-offline-d28-v2.zip SHA256=2ccb1574d1833323d2b74a03f6cef02437b0f09e020333e9496dcec282899bb1
+# 2026-11-29T17:39:27.2571409Z KHONG_DAT final offline package: Client D29 jpackage ZIP has not been received; log from another machine is not a local artifact
+# 2026-11-29T17:39:27.2581411Z KHONG_DAT final offline package: Monitor runtime/lib offline handoff not supplied; source alone cannot launch JavaFX offline
+# 2026-11-29T17:39:27.2617910Z FINAL exit=2; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: checksum-generate.log SHA256=b5110ed168075c5c68e0d5a92089eaca5c7ed51a485561231ae13b59431827a3
+# 2026-11-29T17:36:24.6056076Z TV6-D29 action=Checksums checkerSHA256=CCC4C900EA38941775DBF3460A8EDE4389C72C507DDC42D36D498D667C932A70
+# 2026-11-29T17:36:34.8403329Z CHECKSUMS_GENERATED count=477 root=D:\HTPT\dist\railway-offline-d28-preflight
+# 2026-11-29T17:36:34.8425018Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: checksum-verify.log SHA256=bc049d8026ed4cc0eed2c0065d737d08e057b14109c51c0f022845d45ef928b0
+# 2026-11-29T17:36:35.5314136Z TV6-D29 action=Verify checkerSHA256=CCC4C900EA38941775DBF3460A8EDE4389C72C507DDC42D36D498D667C932A70
+# 2026-11-29T17:36:38.0870488Z CHECKSUM_VERIFY PASS count=477 (integrity only; not release approval)
+# 2026-11-29T17:36:38.0890525Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: relocated-integrity.log SHA256=1397a4079cfbb30a5abbba123dfaf82cd7ddc7da6fc425b4d8d0896fc2a61090
+# 2026-11-29T17:37:50.2782704Z TV6-D29 action=Verify checkerSHA256=CCC4C900EA38941775DBF3460A8EDE4389C72C507DDC42D36D498D667C932A70
+# 2026-11-29T17:37:56.0889187Z CHECKSUM_VERIFY PASS count=476 (integrity only; not release approval)
+# 2026-11-29T17:37:56.0919211Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: relocated-readiness.log SHA256=9f841fbf75e2673a27724d19626d0389a75be2000f1c274cac24a8de0921c6a5
+# 2026-11-29T17:37:57.0175963Z TV6-D29 action=Verify checkerSHA256=CCC4C900EA38941775DBF3460A8EDE4389C72C507DDC42D36D498D667C932A70
+# 2026-11-29T17:38:01.9853270Z CHECKSUM_VERIFY PASS count=476 (integrity only; not release approval)
+# 2026-11-29T17:38:02.1035665Z KHONG_DAT INCOMPLETE: Client D29 jpackage ZIP has not been received; log from another machine is not a local artifact; Monitor runtime/lib offline handoff not supplied; source alone cannot launch JavaFX offline
+# 2026-11-29T17:38:02.1160819Z FINAL exit=2; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ACTUAL LOG: existing-destination.log SHA256=1b3d919ae06c267fc0c89df65d9e14fe0de5f29ab4c856d103d6431f5e1ba18b
+# 2026-11-29T17:38:04.0206492Z TV6-D29 action=Package checkerSHA256=CCC4C900EA38941775DBF3460A8EDE4389C72C507DDC42D36D498D667C932A70
+# 2026-11-29T17:38:04.3041547Z KHONG_DAT ERROR: Bundle destination already exists; use a new directory
+# 2026-11-29T17:38:04.3106859Z FINAL exit=1; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# ARTIFACTS: final ZIP bytes=200665347
+# Source checkout status after both builds:
+
+# FINAL ACTUAL VERIFICATION: submission-integrity.log
+# 2026-11-29T17:40:38.0145506Z TV6-D29 action=Verify checkerSHA256=E60A9EFE2ACBB00801C7D54C41501136DD6D92BFDDB058C4AB06D73D2F32BB35
+# 2026-11-29T17:40:38.4845318Z CHECKSUM_VERIFY PASS count=3 (integrity only; not release approval)
+# 2026-11-29T17:40:38.4855327Z FINAL exit=0; NO_TAG_CREATION; no volume deletion or journal cleanup
+
+# FINAL ACTUAL VERIFICATION: v2-readiness.log
+# 2026-11-29T17:40:39.0137663Z TV6-D29 action=Verify checkerSHA256=E60A9EFE2ACBB00801C7D54C41501136DD6D92BFDDB058C4AB06D73D2F32BB35
+# 2026-11-29T17:40:42.8826086Z CHECKSUM_VERIFY PASS count=476 (integrity only; not release approval)
+# 2026-11-29T17:40:42.9596025Z KHONG_DAT INCOMPLETE: Client D29 jpackage ZIP has not been received; log from another machine is not a local artifact; Monitor runtime/lib offline handoff not supplied; source alone cannot launch JavaFX offline
+# 2026-11-29T17:40:42.9616079Z FINAL exit=2; NO_TAG_CREATION; no volume deletion or journal cleanup
+# Final v2 Compose validation actual exit=0; PowerShell syntax errors=0.
