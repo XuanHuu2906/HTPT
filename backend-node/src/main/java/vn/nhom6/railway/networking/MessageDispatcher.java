@@ -230,6 +230,11 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
     private final AtomicLong rejectedCount = new AtomicLong(0);
     private final AtomicLong exceptionCount = new AtomicLong(0);
     private final AtomicLong droppedCount = new AtomicLong(0);
+    private final AtomicLong notLeaderRedirectCount = new AtomicLong(0);
+    private final AtomicLong noQuorumCount = new AtomicLong(0);
+    private final AtomicLong readUnavailableCount = new AtomicLong(0);
+    private final AtomicLong invalidRequestCount = new AtomicLong(0);
+    private final AtomicLong internalErrorCount = new AtomicLong(0);
     private final AtomicInteger peakInFlightCount = new AtomicInteger(0);
 
     public MessageDispatcher(HandlerRegistry registry) {
@@ -448,6 +453,7 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
         if (correlated == null) {
             return null;
         }
+        recordErrorTelemetry(correlated);
         ResponseFilterHook outboundHook = this.responseFilterHook;
         if (outboundHook != null && !outboundHook.shouldSendResponse(this.nodeId, request.getSenderId(), request, correlated)) {
             droppedCount.incrementAndGet();
@@ -457,6 +463,30 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
             return null;
         }
         return correlated;
+    }
+
+    private void recordErrorTelemetry(MessageEnvelope<?> response) {
+        if (response == null || response.getType() != MessageType.ERROR_RESPONSE) {
+            return;
+        }
+        Object payload = response.getPayload();
+        String errorCode = null;
+        if (payload instanceof ErrorResponseDto err) {
+            errorCode = err.getErrorCode();
+        } else if (payload instanceof JsonNode json && json.hasNonNull("errorCode")) {
+            errorCode = json.get("errorCode").asText();
+        }
+        if (errorCode == null) {
+            return;
+        }
+        switch (errorCode) {
+            case "NOT_LEADER" -> notLeaderRedirectCount.incrementAndGet();
+            case "NO_QUORUM" -> noQuorumCount.incrementAndGet();
+            case "READ_UNAVAILABLE" -> readUnavailableCount.incrementAndGet();
+            case "INVALID_REQUEST" -> invalidRequestCount.incrementAndGet();
+            case "INTERNAL_ERROR" -> internalErrorCount.incrementAndGet();
+            default -> { }
+        }
     }
 
     private void updatePeakInFlight(int currentSize) {
@@ -499,7 +529,10 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
 
     private MessageEnvelope<ErrorResponseDto> createErrorResponse(String requestMessageId, String errorCode, String message, String requestId) {
         rejectedCount.incrementAndGet();
-        return MessageCodec.createErrorResponse(requestMessageId, errorCode, message, null, null, requestId, nodeId);
+        MessageEnvelope<ErrorResponseDto> errEnv =
+                MessageCodec.createErrorResponse(requestMessageId, errorCode, message, null, null, requestId, nodeId);
+        recordErrorTelemetry(errEnv);
+        return errEnv;
     }
 
     private static String extractRequestId(MessageEnvelope<JsonNode> request) {
@@ -632,6 +665,46 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
         }
         String trimmed = host.strip();
         return !trimmed.contains(" ") && !trimmed.contains("\t") && !trimmed.contains("\n");
+    }
+
+    /**
+     * Detailed network/protocol error observation snapshot for operations rehearsal (TV3-D30).
+     */
+    public record NetworkObservationSnapshot(
+            String nodeId,
+            ChannelType channelType,
+            long completedCount,
+            long rejectedCount,
+            long exceptionCount,
+            long droppedCount,
+            long notLeaderRedirectCount,
+            long noQuorumCount,
+            long readUnavailableCount,
+            long invalidRequestCount,
+            long internalErrorCount,
+            int peakInFlightCount,
+            int activeInFlightCount
+    ) {}
+
+    /**
+     * Returns an immutable network error observation snapshot for pre-G8 dress rehearsal diagnostics.
+     */
+    public NetworkObservationSnapshot getNetworkObservationSnapshot() {
+        return new NetworkObservationSnapshot(
+                nodeId,
+                channelType,
+                completedCount.get(),
+                rejectedCount.get(),
+                exceptionCount.get(),
+                droppedCount.get(),
+                notLeaderRedirectCount.get(),
+                noQuorumCount.get(),
+                readUnavailableCount.get(),
+                invalidRequestCount.get(),
+                internalErrorCount.get(),
+                peakInFlightCount.get(),
+                activeInFlight.size()
+        );
     }
 
     /**
