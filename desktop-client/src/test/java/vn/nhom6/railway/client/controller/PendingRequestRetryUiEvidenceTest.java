@@ -25,9 +25,15 @@ public class PendingRequestRetryUiEvidenceTest {
     @Test
     @DisplayName("Tạo ảnh bằng chứng TV1-D22-pending-retry.png và TV1-D22-intent-change-warning.png")
     void generateUiEvidenceImages() throws IOException {
-        File outDir = new File("artifacts/evidence/D22").getAbsoluteFile();
-        if (outDir.getPath().contains("desktop-client")) {
-            outDir = new File("../artifacts/evidence/D22").getAbsoluteFile();
+        boolean writeTrackedEvidence = Boolean.getBoolean("ui.evidence");
+        File outDir;
+        if (writeTrackedEvidence) {
+            outDir = new File("artifacts/evidence/D22").getAbsoluteFile();
+            if (outDir.getPath().contains("desktop-client")) {
+                outDir = new File("../artifacts/evidence/D22").getAbsoluteFile();
+            }
+        } else {
+            outDir = new File("target/test-evidence/D22").getAbsoluteFile();
         }
         if (!outDir.exists()) {
             outDir.mkdirs();

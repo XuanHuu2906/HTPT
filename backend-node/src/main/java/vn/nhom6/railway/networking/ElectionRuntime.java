@@ -97,6 +97,7 @@ public final class ElectionRuntime implements AutoCloseable {
     private final BookingRaftBridge bookingBridge;
     private final RaftReadBarrier readBarrier;
     private final BookingRequestHandler.CommandSubmitter commandSubmitter;
+    private final BookingRequestHandler.CancelCommandSubmitter cancelCommandSubmitter;
     private final GetRequestResultHandler getRequestResultHandler;
 
     public ElectionRuntime(NodeConfig config, Map<String, String> env, Consumer<Exception> failure)
@@ -210,8 +211,22 @@ public final class ElectionRuntime implements AutoCloseable {
                 this.state = ctx.state();
                 this.core = (PersistentRaftNode) ctx.core();
                 this.raftLoop = ctx.loop();
+                RaftApplyAdapter.EntryApplier baseApplier = bundle.entryApplier();
+                RaftApplyAdapter.EntryApplier loggingApplier = (logIndex, command) -> {
+                    var outcome = baseApplier.applyCommitted(logIndex, command);
+                    if (command instanceof vn.nhom6.railway.booking.BookingCommand.BookTicket book) {
+                        System.out.println("[DB-APPLY] node=" + localId + " logIdx=" + logIndex
+                                + " BOOK seat=" + book.seatId() + " passenger=" + book.passengerName()
+                                + " -> APPLIED_TO_POSTGRES");
+                    } else if (command instanceof vn.nhom6.railway.booking.BookingCommand.CancelTicket cancel) {
+                        System.out.println("[DB-APPLY] node=" + localId + " logIdx=" + logIndex
+                                + " CANCEL ticket=" + cancel.ticketId()
+                                + " -> APPLIED_TO_POSTGRES");
+                    }
+                    return outcome;
+                };
                 this.applyAdapter = new RaftApplyAdapter(
-                        bundle.entryApplier(),
+                        loggingApplier,
                         bookingRepository,
                         core::commitIndex,
                         core::onApplied);
@@ -244,19 +259,8 @@ public final class ElectionRuntime implements AutoCloseable {
 
             // Wrap BookingRaftBridge for BookingRequestHandler, classifying verified minority NO_QUORUM
             // versus indeterminate TIMEOUT_UNKNOWN without ever rolling back uncommitted entries.
-            this.commandSubmitter = command -> {
-                CompletionStage<ApplyResult> stage = bookingBridge.submit(command);
-                return stage.thenCompose(result -> {
-                    if (result != null && result.isPersistable()) {
-                        return CompletableFuture.completedFuture(result);
-                    }
-                    if (isVerifiedNoQuorumOnLeader()) {
-                        return CompletableFuture.failedFuture(new BookingRequestHandler.NoQuorumException());
-                    }
-                    return CompletableFuture.failedFuture(
-                            new TimeoutException("Booking command did not commit and apply within deadline"));
-                });
-            };
+            this.commandSubmitter = this::submitCommandThroughBridge;
+            this.cancelCommandSubmitter = this::submitCommandThroughBridge;
 
             // Build authoritative GET_REQUEST_RESULT handler backed by NO_OP ReadBarrier + store.
             GetRequestResultHandler.ReadPolicy readPolicy = new GetRequestResultHandler.ReadPolicy() {
@@ -347,6 +351,8 @@ public final class ElectionRuntime implements AutoCloseable {
                 OptionalLong advanced = commitAdvancer.advance();
                 if (advanced.isPresent()) {
                     long newCommit = advanced.getAsLong();
+                    System.out.println("[RAFT-COMMIT] node=" + localId + " term=" + state.currentTerm()
+                            + " commitIndex=" + newCommit + " (quorum 3/5 ACK)");
                     applyAdapter.advanceCommitIndex(newCommit);
                     election.onCommitIndexAdvanced(newCommit);
                     RaftReplicationService current = replicationRef.get();
@@ -546,12 +552,31 @@ public final class ElectionRuntime implements AutoCloseable {
         }
     }
 
+    private CompletionStage<ApplyResult> submitCommandThroughBridge(
+            vn.nhom6.railway.booking.BookingCommand command) throws Exception {
+        CompletionStage<ApplyResult> stage = bookingBridge.submitCommand(command);
+        return stage.thenCompose(result -> {
+            if (result != null && result.isPersistable()) {
+                return CompletableFuture.completedFuture(result);
+            }
+            if (isVerifiedNoQuorumOnLeader()) {
+                return CompletableFuture.failedFuture(new BookingRequestHandler.NoQuorumException());
+            }
+            return CompletableFuture.failedFuture(
+                    new TimeoutException("Booking command did not commit and apply within deadline"));
+        });
+    }
+
     public RaftElectionComponent election() {
         return election;
     }
 
     public BookingRequestHandler.CommandSubmitter commandSubmitter() {
         return commandSubmitter;
+    }
+
+    public BookingRequestHandler.CancelCommandSubmitter cancelCommandSubmitter() {
+        return cancelCommandSubmitter;
     }
 
     public BookingRequestHandler.ReadBarrier readBarrier() {

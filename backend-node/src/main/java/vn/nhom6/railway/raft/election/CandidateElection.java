@@ -89,6 +89,8 @@ public final class CandidateElection implements ElectionService {
             campaignTerm = expectedTerm;
             grants.add(localId);
             campaigning = true;
+            System.out.println("[RAFT-VOTE] node=" + localId + " ELECTION_START term="
+                    + (expectedTerm - 1) + "->" + expectedTerm + " role=CANDIDATE votes=1/5");
             for (String peer : VOTERS) {
                 if (!activeCampaign()) {
                     break;
@@ -204,7 +206,13 @@ public final class CandidateElection implements ElectionService {
         if (requestTerm != campaignTerm) {
             return;
         }
-        if (recordVoteResponse(peer, response.term(), response.voteGranted()) instanceof Won) {
+        ElectionOutcome outcome = recordVoteResponse(peer, response.term(), response.voteGranted());
+        if (outcome instanceof VoteProgress progress) {
+            System.out.println("[RAFT-VOTE] node=" + localId + " VOTE_RECEIVED from=" + peer
+                    + " term=" + campaignTerm + " votes=" + progress.votesGranted() + "/5");
+        } else if (outcome instanceof Won won) {
+            System.out.println("[RAFT-VOTE] node=" + localId + " VOTE_RECEIVED from=" + peer
+                    + " term=" + campaignTerm + " votes=" + won.votesGranted() + "/5 (MAJORITY!)");
             promoteToLeader(peers);
         }
     }

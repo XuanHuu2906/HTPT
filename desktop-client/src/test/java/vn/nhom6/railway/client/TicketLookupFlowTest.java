@@ -99,9 +99,14 @@ public class TicketLookupFlowTest {
     @AfterAll
     static void exportTraceCsv() {
         try {
-            Path dir = Paths.get("artifacts/evidence/D24").toAbsolutePath();
-            if (dir.toString().contains("desktop-client")) {
-                dir = Paths.get("../artifacts/evidence/D24").toAbsolutePath();
+            Path dir;
+            if (Boolean.getBoolean("ui.evidence")) {
+                dir = Paths.get("artifacts/evidence/D24").toAbsolutePath();
+                if (dir.toString().contains("desktop-client")) {
+                    dir = Paths.get("../artifacts/evidence/D24").toAbsolutePath();
+                }
+            } else {
+                dir = Paths.get("target/test-evidence/D24").toAbsolutePath();
             }
             if (!Files.exists(dir)) {
                 Files.createDirectories(dir);

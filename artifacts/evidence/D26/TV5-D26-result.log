@@ -1,0 +1,59 @@
+================================================================================
+TV5-D26 — EVIDENCE LOG: RAFT ELECTION + RECOVERY (FAILOVER / QUORUM LOSS / REJOIN)
+================================================================================
+Timestamp (UTC)      : 2026-12-01T08:31:15Z
+Environment          : Linux (host verification; NOT 5 physical laptops)
+Git Branch           : Huu
+Scope / Honesty Rule : Automated JVM election/partition/rejoin tests + fake TCP v1
+                       LAN endpoint drill + recorded trace fixture replay.
+                       Physical 5-laptop LAN failover (Gate G6) = NOT_RUN here.
+
+--------------------------------------------------------------------------------
+1. MAVEN TARGETED TEST RUN (RejoinTest + NetworkPartitionElectionTest + RaftElectionLanTest)
+--------------------------------------------------------------------------------
+Command:
+  mvn -B -ntp -pl backend-node -am test \
+    -Dtest="RejoinTest,NetworkPartitionElectionTest,RaftElectionLanTest" \
+    -Dsurefire.failIfNoSpecifiedTests=false
+
+Summary:
+  - vn.nhom6.railway.raft.election.NetworkPartitionElectionTest : PASS
+  - vn.nhom6.railway.raft.election.RaftElectionLanTest          : PASS (15/15)
+  - vn.nhom6.railway.raft.election.RejoinTest                   : PASS (14/14)
+  - Total: Tests run: 45, Failures: 0, Errors: 0, Skipped: 0
+  - Build: BUILD SUCCESS (2.436 s)
+
+--------------------------------------------------------------------------------
+2. FAKE LOCAL TCP V1 LAN FAILOVER DRILL (scripts/test-election-lan.py --mode fake)
+--------------------------------------------------------------------------------
+Command:
+  python3 scripts/test-election-lan.py --mode fake
+
+Output:
+  2026-12-01T08:31:12.846Z [TV5-D25][FAKE] Starting 5-node local TCP v1 fake LAN endpoint drill (NOT physical 5-laptop G6)
+  2026-12-01T08:31:12.847Z [TV5-D25][FAKE] Bound 5 fake TCP v1 endpoints: {'node-1': '127.0.0.1:45721', 'node-2': '127.0.0.1:44935', 'node-3': '127.0.0.1:41227', 'node-4': '127.0.0.1:41119', 'node-5': '127.0.0.1:33991'}
+  2026-12-01T08:31:12.854Z [TV5-D25][STOP-LEADER] step=1 target=node-3 term=5 endpoint=127.0.0.1:41227
+  2026-12-01T08:31:13.355Z [TV5-D25][TERM-LOG] 4/5 failover PASS: oldLeader=node-3@term=5 -> newLeader=node-1@term=6
+  2026-12-01T08:31:13.355Z [TV5-D25][STOP-LEADER] step=2 target=node-1 term=6 endpoint=127.0.0.1:45721
+  2026-12-01T08:31:13.857Z [TV5-D25][TERM-LOG] 3/5 failover PASS: newLeader=node-4@term=7
+  2026-12-01T08:31:13.857Z [TV5-D25][STOP-LEADER] step=3 target=node-4 term=7 endpoint=127.0.0.1:41119
+  2026-12-01T08:31:14.358Z [TV5-D25][TERM-LOG] 2/5 no-quorum PASS: online=['node-2', 'node-5'], roles={'node-2': 'CANDIDATE', 'node-5': 'FOLLOWER'} -> 0 LEADERs
+  2026-12-01T08:31:14.361Z [TV5-D25][TERM-LOG] 5/5 restore PASS: leader=node-2@term=9 commit=15
+  2026-12-01T08:31:14.361Z [TV5-D25][AUDIT] PASS: steps=5 leaderByTerm={5: 'node-3', 6: 'node-1', 7: 'node-4', 9: 'node-2'} maxTermByNode={'node-1': 9, 'node-2': 9, 'node-3': 9, 'node-4': 9, 'node-5': 9}
+  2026-12-01T08:31:14.361Z [TV5-D25][RESULT] FAKE_LAN_ENDPOINT_DRILL=PASS | PHYSICAL_5_LAPTOP_FAILOVER=NOT_RUN (G6)
+
+--------------------------------------------------------------------------------
+3. RECORDED TRACE REPLAY AUDIT (scripts/test-election-lan.py --mode replay)
+--------------------------------------------------------------------------------
+  - recorded-trace-leader-failover-4of5.json        : passed=True leaderByTerm={5: 'node-3', 6: 'node-1'}
+  - recorded-trace-3of5-and-2of5-quorum-loss.json   : passed=True leaderByTerm={2: 'node-5', 3: 'node-2', 6: 'node-3'}
+  - recorded-trace-partition-3-2-heal.json          : passed=True leaderByTerm={3: 'node-2', 4: 'node-4'}
+
+--------------------------------------------------------------------------------
+4. VERDICT
+--------------------------------------------------------------------------------
+  - JVM Election / Partition / Rejoin Suite (45/45) : PASS
+  - Fake Local TCP v1 Failover Drill (5/4/3/2/5)    : PASS
+  - Recorded Trace Audit (3/3 positive fixtures)    : PASS
+  - Physical 5-Laptop LAN Failover (Gate G6)        : NOT_RUN (deferred to physical 6-laptop lab test)
+================================================================================
