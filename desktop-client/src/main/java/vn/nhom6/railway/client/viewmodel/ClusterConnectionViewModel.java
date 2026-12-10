@@ -231,7 +231,17 @@ public class ClusterConnectionViewModel implements AutoCloseable {
     public void updateConnectedNode(String nodeId, String endpointStr) {
         runOnFxThread(() -> {
             if (nodeId != null && !nodeId.isBlank()) {
-                this.connectedNodeId.set(nodeId.trim());
+                String trimmed = nodeId.trim();
+                String previousNode = this.connectedNodeId.get();
+                this.connectedNodeId.set(trimmed);
+                if (!trimmed.equals(previousNode)) {
+                    String currentLeader = this.leaderHint.get();
+                    if (currentLeader != null && trimmed.equals(currentLeader.trim())) {
+                        this.role.set(NodeRole.LEADER);
+                    } else {
+                        this.role.set(NodeRole.UNKNOWN);
+                    }
+                }
             }
             if (endpointStr != null && !endpointStr.isBlank()) {
                 this.endpoint.set(endpointStr.trim());

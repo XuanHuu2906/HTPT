@@ -96,7 +96,7 @@
                                                        style="-fx-background-color: #dbeafe; -fx-text-fill: #1d4ed8; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 2 8; -fx-background-radius: 4;" />
                                             </children>
                                         </HBox>
-                                        <Label text="Tuyến đường sắt cao tốc Bắc — Nam · Toa 01 khoang VIP (10 ghế G01–G10)"
+                                        <Label text="Tuyến đường sắt cao tốc Bắc — Nam · Toa 01 khoang VIP"
                                                style="-fx-font-size: 13px; -fx-text-fill: #64748b;" />
                                     </children>
                                 </VBox>
@@ -156,21 +156,9 @@
                     <children>
                         <Label text="SƠ ĐỒ CHỌN GHẾ CHUYẾN SE-001"
                                style="-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #0f172a;" />
-                        <Label text="Nhấn nút bên dưới để mở sơ đồ 10 ghế G01–G10, kiểm tra trạng thái ghế và gửi yêu cầu đặt vé qua cụm máy chủ."
-                               style="-fx-font-size: 13px; -fx-text-fill: #64748b; -fx-text-alignment: center;" wrapText="true" maxWidth="640.0" />
 
                         <Button fx:id="openSeatGridBtn" text="💺 ĐẶT VÉ — MỞ SƠ ĐỒ CHỌN GHẾ ➔"
                                 styleClass="btn-primary" />
-
-                        <HBox spacing="16.0" alignment="CENTER" style="-fx-padding: 6 0 0 0;">
-                            <children>
-                                <Label text="✓ Đúng 10 ghế G01–G10" style="-fx-font-size: 12px; -fx-text-fill: #475569;" />
-                                <Label text="•" style="-fx-text-fill: #cbd5e1;" />
-                                <Label text="✓ Bất biến Request ID khi thử lại" style="-fx-font-size: 12px; -fx-text-fill: #475569;" />
-                                <Label text="•" style="-fx-text-fill: #cbd5e1;" />
-                                <Label text="✓ Nhật ký Pending bền vững" style="-fx-font-size: 12px; -fx-text-fill: #475569;" />
-                            </children>
-                        </HBox>
                     </children>
                 </VBox>
 

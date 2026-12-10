@@ -67,8 +67,14 @@ public class BookingClientReadAdapter implements ReadAdapter {
                         seatMap.putIfAbsent(String.format("G%02d", i), SeatStatus.UNKNOWN);
                     }
 
-                    // Invariant: Trước TV4-D19, verification luôn là UNVERIFIED
-                    VerificationLevel verification = VerificationLevel.UNVERIFIED;
+                    // Dữ liệu đọc qua TCP thật từ Leader đã vượt qua Raft NO_OP Read Barrier (readIndex > 0)
+                    // được gắn mức VERIFIED; dữ liệu MOCK hoặc thiếu readIndex/leaderId giữ UNVERIFIED.
+                    boolean verifiedByBarrier = source == DataSource.REAL
+                            && dto.getReadIndex() != null && dto.getReadIndex() > 0
+                            && dto.getLeaderId() != null && !dto.getLeaderId().isBlank();
+                    VerificationLevel verification = verifiedByBarrier
+                            ? VerificationLevel.VERIFIED
+                            : VerificationLevel.UNVERIFIED;
 
                     return new SeatsSnapshot(
                             dto.getTripId() != null ? dto.getTripId() : effectiveTripId,
