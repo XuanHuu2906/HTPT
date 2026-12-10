@@ -383,7 +383,7 @@ public final class ElectionRuntime implements AutoCloseable {
                 election::execute,
                 loopScheduler,
                 REPLICATION_BATCH_MAX,
-                new RaftReplicationService.Backoff(50L, 500L),
+                new RaftReplicationService.Backoff(50L, 250L),
                 hooks);
         replicationRef.set(replication);
 

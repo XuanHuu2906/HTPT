@@ -23,9 +23,6 @@
         </children>
     </HBox>
 
-    <Label text="Các yêu cầu đã ghi bền vững xuống đĩa trước khi gửi. Sau sự cố tắt ứng dụng, các yêu cầu chưa có xác nhận cuối sẽ được khôi phục tại đây với trạng thái CHƯA XÁC NHẬN."
-           style="-fx-font-size: 12px; -fx-text-fill: #64748b;" wrapText="true" />
-
     <!-- Bảng danh sách Pending -->
     <TableView fx:id="pendingTableView" prefHeight="165.0" minHeight="115.0" VBox.vgrow="ALWAYS"
                styleClass="ticket-table-view">

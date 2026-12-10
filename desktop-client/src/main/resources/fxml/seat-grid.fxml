@@ -30,7 +30,7 @@
                 <children>
                     <Label text="SƠ ĐỒ CHỌN GHẾ TÀU CAO TỐC SE-001" minWidth="-Infinity"
                            style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #0f172a;" />
-                    <Label text="Hà Nội ➔ TP. Hồ Chí Minh | Toa 01 - Khoang 10 ghế VIP (G01–G10)" wrapText="true"
+                    <Label text="Hà Nội ➔ TP. Hồ Chí Minh | Toa 01 VIP" wrapText="true"
                            style="-fx-font-size: 12px; -fx-text-fill: #64748b;" />
                 </children>
             </VBox>

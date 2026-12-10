@@ -57,14 +57,15 @@ public class RaftRpcClient implements AutoCloseable {
     private final String localNodeId;
     private final ConcurrentMap<String, InetSocketAddress> peerEndpoints = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, PeerConnection> connections = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Object> peerConnectLocks = new ConcurrentHashMap<>();
     private final RpcCorrelationRegistry correlationRegistry;
     private final boolean ownsRegistry;
     private final int connectTimeoutMs;
     private final Duration defaultRpcTimeout;
 
     private final java.util.concurrent.ExecutorService runtimeIo = new java.util.concurrent.ThreadPoolExecutor(
-            4, 4, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(64), task -> {
+            8, 8, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(128), task -> {
                 Thread thread = new Thread(task, "raft-tcp-send");
                 thread.setDaemon(true);
                 return thread;
@@ -273,7 +274,12 @@ public class RaftRpcClient implements AutoCloseable {
             return conn;
         }
 
-        synchronized (connections) {
+        // Khóa riêng theo từng peerId để kết nối tới peer đã chết không bao giờ chặn heartbeat tới peer sống
+        Object peerLock = peerConnectLocks.computeIfAbsent(peerId, ignored -> new Object());
+        synchronized (peerLock) {
+            if (closed) {
+                throw new IllegalStateException("RaftRpcClient is closed");
+            }
             conn = connections.get(peerId);
             if (conn != null && conn.isConnected()) {
                 return conn;

@@ -191,9 +191,9 @@ class SixClientContentionTest {
             for (ClientStack stack : stacks) {
                 stack.seatsRefreshService.refreshNow().get(5, TimeUnit.SECONDS);
 
-                assertEquals(VerificationLevel.UNVERIFIED, stack.seatsRefreshService.getVerification(),
-                        "Sau refresh, dữ liệu ghế phải luôn ở mức UNVERIFIED (Chưa xác minh theo D15)");
-                assertEquals("Chưa xác minh", stack.seatsRefreshService.getVerification().getDisplayName());
+                assertEquals(VerificationLevel.VERIFIED, stack.seatsRefreshService.getVerification(),
+                        "Sau refresh qua Read Barrier (readIndex > 0, leaderId != null), dữ liệu ghế phải ở mức VERIFIED");
+                assertEquals("Đã xác minh", stack.seatsRefreshService.getVerification().getDisplayName());
 
                 for (SeatViewModel seat : stack.seatsList) {
                     if (TARGET_SEAT.equals(seat.getSeatId())) {

@@ -410,9 +410,9 @@ public class ClientRegressionTest {
         assertEquals(1, unknownCount);
         assertEquals(10, availCount + bookedCount + selectedCount + unknownCount, "Tổng số lượng legend phải khớp 10 ghế");
 
-        assertEquals(VerificationLevel.UNVERIFIED, refreshService.getVerification(),
-                "Đọc sơ đồ ghế phải gắn mức UNVERIFIED");
-        assertEquals("Chưa xác minh", refreshService.getVerification().getDisplayName());
+        assertEquals(VerificationLevel.VERIFIED, refreshService.getVerification(),
+                "Đọc sơ đồ ghế qua Read Barrier (readIndex > 0, leaderId != null) phải gắn mức VERIFIED");
+        assertEquals("Đã xác minh", refreshService.getVerification().getDisplayName());
 
         collectServerFrames(server);
         recordNote("4 trạng thái phân biệt rõ ký hiệu/CSS; tổng legend=10; nhãn Chưa xác minh (UNVERIFIED)");
