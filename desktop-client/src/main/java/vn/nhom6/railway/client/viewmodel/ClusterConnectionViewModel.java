@@ -134,6 +134,11 @@ public class ClusterConnectionViewModel implements AutoCloseable {
     // === Polling Scheduler ===
     private final ScheduledExecutorService pollScheduler;
     private ScheduledFuture<?> pollingTask;
+    private volatile java.util.function.Consumer<String> leaderSyncListener;
+
+    public void setLeaderSyncListener(java.util.function.Consumer<String> listener) {
+        this.leaderSyncListener = listener;
+    }
 
     private static final ThreadFactory DAEMON_THREAD_FACTORY = r -> {
         Thread t = new Thread(r, "cluster-status-poller");
@@ -196,7 +201,18 @@ public class ClusterConnectionViewModel implements AutoCloseable {
             this.termText.set(t != null ? String.valueOf(t) : "-");
 
             String leader = status.leaderId();
+            if ((leader == null || leader.isBlank()) && r == NodeRole.LEADER && node != null && !node.isBlank()) {
+                leader = node;
+            }
             this.leaderHint.set((leader != null && !leader.isBlank()) ? leader : "-");
+
+            java.util.function.Consumer<String> listener = this.leaderSyncListener;
+            if (listener != null && leader != null && !leader.isBlank()) {
+                try {
+                    listener.accept(leader.trim());
+                } catch (Exception ignored) {
+                }
+            }
 
             Instant now = Instant.now();
             this.lastUpdated.set(now);

@@ -232,10 +232,12 @@ public final class ClientFactory {
         if (config.isReleaseMode() || config.isSocketMode()) {
             ClusterNodeSelector effectiveSelector = (selector != null) ? selector : new ClusterNodeSelector(config);
             ClusterEndpoints endpoints = ClusterEndpoints.fromSelector(effectiveSelector);
+            long stepTimeoutMs = Math.max(config.getConnectTimeoutMs() + 2000L, config.getReadTimeoutMs() / 2L);
+            long totalTimeoutMs = Math.max(config.getReadTimeoutMs(), stepTimeoutMs * 3L);
             RedirectPolicy policy = new RedirectPolicy(
                     config.getMaxRedirects(),
-                    config.getConnectTimeoutMs(),
-                    config.getReadTimeoutMs()
+                    stepTimeoutMs,
+                    totalTimeoutMs
             );
 
             try {
@@ -256,7 +258,7 @@ public final class ClientFactory {
                             "desktop-client"
                     );
 
-            return new LeaderAwareBookingClient(
+            LeaderAwareBookingClient leaderAware = new LeaderAwareBookingClient(
                     endpoints,
                     socketFactory,
                     policy,
@@ -264,6 +266,10 @@ public final class ClientFactory {
                     config.getPreferredNode(),
                     effectiveSelector
             );
+            if (connVm != null) {
+                connVm.setLeaderSyncListener(leaderAware::setKnownLeaderId);
+            }
+            return leaderAware;
         }
         return DevSupportBridge.get().createDevBookingClient();
     }
@@ -295,22 +301,27 @@ public final class ClientFactory {
         }
 
         if (config.isReleaseMode() || "socket".equals(mode) || "tcp".equals(mode) || "real".equals(mode)) {
-            NodeEndpoint ep = null;
+            if (config.getEndpoints().isEmpty()) {
+                throw new IllegalStateException("Danh sách endpoint rỗng khi khởi tạo SocketClusterStatusClient");
+            }
+            NodeEndpoint preferred = null;
             if (selector != null) {
                 try {
-                    ep = selector.selectNode(true);
+                    preferred = selector.selectNode(true);
                 } catch (Exception ignored) {
                 }
             }
-            if (ep == null) {
-                if (config.getEndpoints().isEmpty()) {
-                    throw new IllegalStateException("Danh sách endpoint rỗng khi khởi tạo SocketClusterStatusClient");
+            java.util.List<NodeEndpoint> ordered = new java.util.ArrayList<>();
+            if (preferred != null) {
+                ordered.add(preferred);
+            }
+            for (NodeEndpoint ep : config.getEndpoints()) {
+                if (preferred == null || !ep.nodeId().equals(preferred.nodeId())) {
+                    ordered.add(ep);
                 }
-                ep = config.getEndpoints().get(0);
             }
             return new SocketClusterStatusClient(
-                    ep.host(),
-                    ep.port(),
+                    ordered,
                     config.getConnectTimeoutMs(),
                     config.getReadTimeoutMs(),
                     "client-status-monitor"
