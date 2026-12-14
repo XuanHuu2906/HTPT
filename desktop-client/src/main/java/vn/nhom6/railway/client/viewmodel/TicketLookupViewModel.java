@@ -19,8 +19,10 @@ import vn.nhom6.railway.client.storage.PersistentPendingJournal;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
@@ -100,6 +102,7 @@ public class TicketLookupViewModel {
     // Danh sách vé
     private final ObservableList<TicketViewModel> allConfirmedTickets = FXCollections.observableArrayList();
     private final ObservableList<TicketViewModel> displayedTickets = FXCollections.observableArrayList();
+    private volatile Set<String> latestServerActiveTicketIds = null;
 
     public TicketLookupViewModel(BookingClient bookingClient) {
         this(bookingClient, null, null, null);
@@ -163,7 +166,8 @@ public class TicketLookupViewModel {
     }
 
     /**
-     * Nạp các vé đã xác nhận từ Journal lưu bền (nếu có).
+     * Nạp các vé đã xác nhận từ Journal lưu bền (nếu có), đồng thời đối chiếu
+     * với các lệnh CANCEL_TICKET đã CONFIRMED trong Journal và trạng thái ghế thật từ GET_SEATS.
      */
     public void loadConfirmedTicketsFromJournal() {
         if (journal == null) {
@@ -171,6 +175,47 @@ public class TicketLookupViewModel {
         }
         try {
             List<PendingEntry> entries = journal.getAll();
+            Set<String> cancelledTicketIds = extractCancelledTicketIds(entries);
+
+            // Cập nhật ngay các vé đã có trong bộ nhớ nếu khớp ticketId đã hủy trong Journal
+            if (!cancelledTicketIds.isEmpty()) {
+                for (TicketViewModel existing : allConfirmedTickets) {
+                    if (existing.getTicketId() != null && cancelledTicketIds.contains(existing.getTicketId())
+                            && existing.getStatus() == TicketViewModel.TicketStatus.CONFIRMED) {
+                        existing.setStatus(TicketViewModel.TicketStatus.CANCELLED);
+                    }
+                }
+            }
+
+            // Đối chiếu nền với GET_SEATS để phát hiện cả vé bị hủy từ máy trạm khác
+            if (!mockMode) {
+                try {
+                    bookingClient.getSeats(new vn.nhom6.railway.protocol.dto.GetSeatsRequestDto("SE-001"))
+                            .whenComplete((seatsRes, seatsErr) -> {
+                                if (seatsErr == null && seatsRes != null && seatsRes.getSeats() != null) {
+                                    Set<String> activeIds = new HashSet<>();
+                                    for (vn.nhom6.railway.client.network.SeatInfoDto seat : seatsRes.getSeats()) {
+                                        if ("BOOKED".equalsIgnoreCase(seat.getStatus())
+                                                && seat.getTicketId() != null && !seat.getTicketId().isBlank()) {
+                                            activeIds.add(seat.getTicketId().trim());
+                                        }
+                                    }
+                                    latestServerActiveTicketIds = activeIds;
+                                    runOnUi(() -> {
+                                        for (TicketViewModel t : allConfirmedTickets) {
+                                            if (t.getStatus() == TicketViewModel.TicketStatus.CONFIRMED
+                                                    && isResolvedServerTicketId(t.getTicketId())
+                                                    && !activeIds.contains(t.getTicketId())) {
+                                                t.setStatus(TicketViewModel.TicketStatus.CANCELLED);
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+                } catch (Exception ignored) {
+                }
+            }
+
             for (PendingEntry entry : entries) {
                 if (entry.getState() == PendingState.RESOLVED
                         && "BOOK_TICKET".equals(entry.getCommandType())
@@ -227,16 +272,23 @@ public class TicketLookupViewModel {
                                             displayedTickets.removeIf(t -> reqId.equals(t.getRequestId()));
                                         });
                                     } else if (res.getTicketId() != null && !res.getTicketId().isBlank()) {
+                                        String realTicketId = res.getTicketId().trim();
+                                        Set<String> serverActive = latestServerActiveTicketIds;
+                                        boolean isCancelled = cancelledTicketIds.contains(realTicketId)
+                                                || (serverActive != null && !serverActive.contains(realTicketId));
+                                        TicketViewModel.TicketStatus finalStatus = isCancelled
+                                                ? TicketViewModel.TicketStatus.CANCELLED
+                                                : TicketViewModel.TicketStatus.CONFIRMED;
                                         runOnUi(() -> {
                                             TicketViewModel resolved = new TicketViewModel(
                                                     reqId,
-                                                    res.getTicketId(),
+                                                    realTicketId,
                                                     finalSeat,
                                                     finalTrip,
                                                     finalPassenger,
                                                     createdAtStr,
                                                     "1.250.000 VNĐ",
-                                                    TicketViewModel.TicketStatus.CONFIRMED,
+                                                    finalStatus,
                                                     null,
                                                     "REAL"
                                             );
@@ -263,6 +315,36 @@ public class TicketLookupViewModel {
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Không thể đọc journal để nạp vé đã xác nhận: " + e.getMessage(), e);
         }
+    }
+
+    private static Set<String> extractCancelledTicketIds(List<PendingEntry> entries) {
+        Set<String> cancelled = new HashSet<>();
+        if (entries == null) {
+            return cancelled;
+        }
+        for (PendingEntry entry : entries) {
+            if (entry.getState() == PendingState.RESOLVED
+                    && "CANCEL_TICKET".equals(entry.getCommandType())
+                    && "CONFIRMED".equalsIgnoreCase(entry.getFinalOutcome())
+                    && entry.getPayload() != null && !entry.getPayload().isBlank()) {
+                try {
+                    com.fasterxml.jackson.databind.JsonNode node =
+                            vn.nhom6.railway.protocol.codec.MessageCodec.getMapper().readTree(entry.getPayload());
+                    if (node.hasNonNull("ticketId")) {
+                        String tid = node.get("ticketId").asText().trim();
+                        if (!tid.isEmpty()) {
+                            cancelled.add(tid);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return cancelled;
+    }
+
+    private static boolean isResolvedServerTicketId(String ticketId) {
+        return ticketId != null && !ticketId.isBlank() && !ticketId.startsWith("TCK-");
     }
 
     /**

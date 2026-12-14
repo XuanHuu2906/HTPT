@@ -700,6 +700,7 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
     private GetSeatsResponseDto executeGetSeatsWithRedirect(GetSeatsRequestDto request) {
         long startTime = System.currentTimeMillis();
+        Set<String> staleRetriedNodes = new HashSet<>();
         Set<String> visitedNodes = new LinkedHashSet<>();
         int redirectCount = 0;
 
@@ -786,9 +787,13 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                     }
                 } else {
                     String errMsg = cause.getMessage() != null ? cause.getMessage() : "";
+                    long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                    if (isStaleSocketEof(cause) && remainingAfter > 300 && staleRetriedNodes.add(targetNodeId)) {
+                        visitedNodes.remove(targetNodeId);
+                        continue;
+                    }
                     if (errMsg.contains("READ_UNAVAILABLE")) {
                         // Leader mới bầu chưa kịp xác nhận Quorum ReadIndex: chờ 400ms rồi thử lại 1 lần
-                        long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
                         if (redirectCount < redirectPolicy.maxRedirects() && remainingAfter > 600) {
                             redirectCount++;
                             visitedNodes.remove(targetNodeId);
@@ -807,7 +812,6 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                     if (targetNodeId.equals(knownLeaderId.get())) {
                         resetKnownLeader();
                     }
-                    long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
                     String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
                     if (nextNode != null) {
                         targetNodeId = nextNode;
@@ -854,6 +858,7 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
     private CancelTicketResponseDto executeCancelWithRedirect(CancelTicketRequestDto request) {
         long startTime = System.currentTimeMillis();
+        Set<String> staleRetriedNodes = new HashSet<>();
         String requestId = request.getRequestId();
         Set<String> visitedNodes = new LinkedHashSet<>();
         int redirectCount = 0;
@@ -926,6 +931,9 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                 long remainingMs = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
                 long stepTimeout = Math.min(redirectPolicy.stepTimeoutMs(), Math.max(50, remainingMs));
                 res = client.cancel(request).get(stepTimeout, TimeUnit.MILLISECONDS);
+                if (nodeSelector != null) {
+                    nodeSelector.markSuccess(targetNodeId);
+                }
             } catch (TimeoutException te) {
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);
@@ -967,15 +975,22 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                         "Bị gián đoạn khi hủy vé"
                 );
             } catch (Exception e) {
+                Throwable cause = (e instanceof ExecutionException) && e.getCause() != null ? e.getCause() : e;
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                if (isStaleSocketEof(cause) && remainingAfter > 300 && staleRetriedNodes.add(targetNodeId)) {
+                    // Socket keep-alive bị server đóng sau 15s idle (clean EOF) -> mở socket mới thử lại đúng node này 1 lần
+                    visitedNodes.remove(targetNodeId);
+                    logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, targetNodeId, redirectCount,
+                            "STALE_SOCKET_EOF_RETRY", "RETRY_SAME_NODE");
+                    continue;
+                }
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);
                 }
-                Throwable cause = (e instanceof ExecutionException) && e.getCause() != null ? e.getCause() : e;
                 if (targetNodeId.equals(knownLeaderId.get())) {
                     resetKnownLeader();
                     notifySearchingLeader();
                 }
-                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
                 String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
                 if (nextNode != null) {
                     logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, nextNode, redirectCount,
@@ -1078,6 +1093,7 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
     private GetRequestResultResponseDto executeGetRequestResultWithRedirect(String requestId) {
         String targetNodeId = (knownLeaderId.get() != null) ? knownLeaderId.get() : clusterEndpoints.getDefaultNodeId();
+        Set<String> staleRetriedNodes = new HashSet<>();
         Set<String> visitedNodes = new HashSet<>();
         int redirectCount = 0;
         long startTime = System.currentTimeMillis();
@@ -1141,6 +1157,13 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                     logStep(requestId, "N/A", "GET_REQUEST_RESULT", targetNodeId, "NONE", redirectCount,
                             "NOT_LEADER_HINT_NULL", "NOT_LEADER_UNRESOLVED");
                     return GetRequestResultResponseDto.unknown(requestId);
+                }
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                if (isStaleSocketEof(cause) && remainingAfter > 300 && staleRetriedNodes.add(targetNodeId)) {
+                    visitedNodes.remove(targetNodeId);
+                    logStep(requestId, "N/A", "GET_REQUEST_RESULT", targetNodeId, targetNodeId, redirectCount,
+                            "STALE_SOCKET_EOF_RETRY", "RETRY_SAME_NODE");
+                    continue;
                 }
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);

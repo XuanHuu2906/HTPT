@@ -681,8 +681,12 @@ public class SeatGridController {
             dialogStage.setResizable(false);
             dialogStage.showAndWait();
 
+            Map<String, BookingOutcome> seatOutcomes = dialogController.getSeatOutcomes();
             Optional<BookingOutcome> outcomeOpt = dialogController.getOutcome();
-            if (outcomeOpt.isPresent()) {
+            if (!seatOutcomes.isEmpty()) {
+                String passengerName = dialogController.getPassengerName();
+                handleBookingOutcomes(seatOutcomes, outcomeOpt.orElse(null), passengerName);
+            } else if (outcomeOpt.isPresent()) {
                 String passengerName = dialogController.getPassengerName();
                 handleBookingOutcome(outcomeOpt.get(), passengerName);
             } else {
@@ -693,6 +697,122 @@ public class SeatGridController {
             updateStatus(errorMsg);
             LOGGER.log(System.Logger.Level.WARNING, "Lỗi mở booking-dialog.fxml", e);
         }
+    }
+
+    public void handleBookingOutcomes(Map<String, BookingOutcome> seatOutcomes,
+                                      BookingOutcome summaryOutcome,
+                                      String passengerName) {
+        if (seatOutcomes == null || seatOutcomes.isEmpty()) {
+            if (summaryOutcome != null) {
+                handleBookingOutcome(summaryOutcome, passengerName);
+            }
+            return;
+        }
+
+        boolean socketOrRelease = ClientConfig.isReleaseModeActive();
+        if (!socketOrRelease) {
+            try {
+                ClientConfig cfg = ClientConfig.loadDefault();
+                socketOrRelease = cfg.isReleaseMode() || cfg.isSocketMode();
+            } catch (Exception ignored) {
+                socketOrRelease = true;
+            }
+        }
+
+        String finalName = (passengerName != null && !passengerName.isBlank()) ? passengerName.trim() : "Hành khách";
+        String nowTime = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+
+        int confirmedCount = 0;
+        int rejectedCount = 0;
+        int unknownCount = 0;
+        java.util.List<String> confirmedSeats = new java.util.ArrayList<>();
+        java.util.List<String> confirmedRefs = new java.util.ArrayList<>();
+
+        for (Map.Entry<String, BookingOutcome> entry : seatOutcomes.entrySet()) {
+            String seatId = entry.getKey();
+            BookingOutcome outcome = entry.getValue();
+            if (outcome == null) {
+                continue;
+            }
+            SeatViewModel vm = getSeatViewModel(seatId);
+
+            switch (outcome.getStatus()) {
+                case CONFIRMED -> {
+                    confirmedCount++;
+                    confirmedSeats.add(seatId);
+                    if (outcome.getReferenceCode() != null && !outcome.getReferenceCode().isBlank()) {
+                        confirmedRefs.add(outcome.getReferenceCode());
+                    }
+                    if (vm != null) {
+                        vm.setStatus(SeatStatus.BOOKED);
+                    }
+                    if (!socketOrRelease) {
+                        String refCode = outcome.getReferenceCode() != null ? outcome.getReferenceCode() : "TCK-SE001-" + seatId;
+                        TicketViewModel newTicket = new TicketViewModel(
+                                refCode, "TCK-SE001-" + seatId, seatId, "SE-001",
+                                finalName, nowTime, "1.250.000 VNĐ", TicketStatus.CONFIRMED, null);
+                        DevSupportBridge.get().addDevTicket(newTicket);
+                    }
+                }
+                case REJECTED -> {
+                    rejectedCount++;
+                    ErrorPresentation p = ErrorPresentationMapper.mapCode(
+                            outcome.getReasonCode() != null ? outcome.getReasonCode()
+                                    : ErrorPresentationMapper.CODE_SEAT_ALREADY_BOOKED,
+                            outcome.getMessage(),
+                            !socketOrRelease);
+                    if (vm != null) {
+                        vm.setStatus(p.needsSeatRefresh() ? SeatStatus.BOOKED : SeatStatus.AVAILABLE);
+                    }
+                    if (!socketOrRelease) {
+                        TicketViewModel rejectedTicket = new TicketViewModel(
+                                "REQ-" + (System.currentTimeMillis() % 1000000), "", seatId, "SE-001",
+                                finalName, nowTime, "1.250.000 VNĐ", TicketStatus.REJECTED, p.rawCode());
+                        DevSupportBridge.get().addDevTicket(rejectedTicket);
+                    }
+                }
+                case UNKNOWN -> {
+                    unknownCount++;
+                    ErrorPresentation p = ErrorPresentationMapper.mapCode(
+                            ErrorPresentationMapper.CODE_TIMEOUT_UNKNOWN,
+                            outcome.getMessage(),
+                            !socketOrRelease);
+                    if (vm != null) {
+                        vm.setStatus(SeatStatus.UNKNOWN);
+                    }
+                    if (!socketOrRelease) {
+                        TicketViewModel unknownTicket = new TicketViewModel(
+                                "REQ-" + (System.currentTimeMillis() % 1000000), "", seatId, "SE-001",
+                                finalName, nowTime, "1.250.000 VNĐ", TicketStatus.UNKNOWN, p.rawCode());
+                        DevSupportBridge.get().addDevTicket(unknownTicket);
+                    }
+                }
+            }
+        }
+
+        String msg;
+        if (summaryOutcome != null && summaryOutcome.getMessage() != null && !summaryOutcome.getMessage().isBlank()) {
+            msg = summaryOutcome.getMessage();
+        } else if (confirmedCount == seatOutcomes.size()) {
+            msg = "Đặt vé thành công! Mã vé: " + String.join(", ", confirmedRefs)
+                    + " (Ghế: " + String.join(", ", confirmedSeats) + ").";
+        } else {
+            msg = String.format("Kết quả đặt vé: %d thành công, %d từ chối, %d chưa rõ.",
+                    confirmedCount, rejectedCount, unknownCount);
+        }
+
+        updateStatus(msg);
+        if (unknownCount > 0) {
+            screenStateModel.setState(ScreenState.DISCONNECTED, msg);
+        } else if (rejectedCount > 0 && confirmedCount == 0) {
+            screenStateModel.setState(ScreenState.ERROR, msg);
+        } else {
+            screenStateModel.setState(ScreenState.IDLE, msg);
+        }
+
+        updateLegendCounts();
+        updateSelectedSeatsUI();
     }
 
     public void handleBookingOutcome(BookingOutcome outcome) {
