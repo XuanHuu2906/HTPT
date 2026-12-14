@@ -62,7 +62,7 @@ public class ClusterStatusBarController {
         try {
             ClientConfig cfg = ClientConfig.loadDefault();
             if (cfg.isSocketMode()) {
-                this.viewModel.pollNow();
+                this.viewModel.startPolling(3);
             }
         } catch (Exception ignored) {
         }

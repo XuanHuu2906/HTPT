@@ -129,7 +129,9 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
     public void setKnownLeaderId(String leaderId) {
         if (leaderId != null && clusterEndpoints.containsNode(leaderId)) {
-            knownLeaderId.set(leaderId.trim());
+            String trimmed = leaderId.trim();
+            knownLeaderId.set(trimmed);
+            notifyLeaderDiscovered(trimmed, DataSource.REAL);
         } else {
             knownLeaderId.set(null);
         }
@@ -137,6 +139,29 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
     public void resetKnownLeader() {
         knownLeaderId.set(null);
+    }
+
+    /**
+     * Tìm node khả dụng kế tiếp chưa thử qua để tự động failover khi node hiện tại
+     * bị lỗi kết nối hoặc timeout (giữ nguyên requestId cho Idempotency).
+     */
+    private String findNextFailoverNode(Set<String> visitedNodes) {
+        if (nodeSelector != null) {
+            try {
+                NodeEndpoint sel = nodeSelector.selectNode();
+                if (sel != null && sel.nodeId() != null && !visitedNodes.contains(sel.nodeId())
+                        && clusterEndpoints.containsNode(sel.nodeId())) {
+                    return sel.nodeId();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        for (String id : clusterEndpoints.getAllNodeIds()) {
+            if (!visitedNodes.contains(id)) {
+                return id;
+            }
+        }
+        return null;
     }
 
     // =========================================================================
@@ -286,8 +311,25 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
         return CompletableFuture.supplyAsync(() -> executeBookWithRedirect(request), executor);
     }
 
+    private static boolean isStaleSocketEof(Throwable throwable) {
+        Throwable cur = throwable;
+        while (cur != null) {
+            String msg = cur.getMessage();
+            if (cur instanceof java.io.EOFException
+                    || (msg != null && (msg.contains("clean EOF") || msg.contains("Connection closed by peer")))) {
+                return true;
+            }
+            if (cur.getCause() == cur) {
+                break;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
     private BookTicketResponseDto executeBookWithRedirect(BookTicketRequestDto request) {
         long startTime = System.currentTimeMillis();
+        Set<String> staleRetriedNodes = new java.util.HashSet<>();
         String requestId = request.getRequestId();
         Set<String> visitedNodes = new LinkedHashSet<>();
         int redirectCount = 0;
@@ -412,6 +454,14 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                     notifySearchingLeader();
                 }
                 long totalElapsed = System.currentTimeMillis() - startTime;
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - totalElapsed;
+                String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                if (nextNode != null) {
+                    logStep(requestId, "N/A", "BOOK_TICKET", targetNodeId, nextNode, redirectCount,
+                            "STEP_TIMEOUT_FAILOVER", "RETRY_NEXT_NODE");
+                    targetNodeId = nextNode;
+                    continue;
+                }
                 boolean isTotalTimeout = totalElapsed >= redirectPolicy.totalTimeoutMs() || remainingTotal <= stepTimeout;
                 String msg = isTotalTimeout
                         ? "Hết thời gian chờ tổng thể của lệnh đặt vé (" + redirectPolicy.totalTimeoutMs() + "ms)"
@@ -431,14 +481,29 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                         msg
                 );
             } catch (ExecutionException e) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                if (isStaleSocketEof(cause) && remainingAfter > 300 && staleRetriedNodes.add(targetNodeId)) {
+                    // Socket keep-alive bị server đóng sau 15s idle (clean EOF) -> mở socket mới thử lại đúng node này 1 lần
+                    visitedNodes.remove(targetNodeId);
+                    logStep(requestId, "N/A", "BOOK_TICKET", targetNodeId, targetNodeId, redirectCount,
+                            "STALE_SOCKET_EOF_RETRY", "RETRY_SAME_NODE");
+                    continue;
+                }
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);
                 }
-                Throwable cause = e.getCause() != null ? e.getCause() : e;
                 if (targetNodeId.equals(knownLeaderId.get())) {
                     resetKnownLeader();
                     notifyLeaderLost(targetNodeId, "Lỗi kết nối socket: " + cause.getMessage());
                     notifySearchingLeader();
+                }
+                String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                if (nextNode != null) {
+                    logStep(requestId, "N/A", "BOOK_TICKET", targetNodeId, nextNode, redirectCount,
+                            "CONNECTION_ERROR_FAILOVER: " + cause.getMessage(), "RETRY_NEXT_NODE");
+                    targetNodeId = nextNode;
+                    continue;
                 }
                 logStep(requestId, "N/A", "BOOK_TICKET", targetNodeId, targetNodeId, redirectCount,
                         "CONNECTION_ERROR: " + cause.getMessage(), ERROR_CONNECTION_FAILED);
@@ -680,6 +745,7 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
 
                 if (res.getLeaderId() != null && clusterEndpoints.containsNode(res.getLeaderId())) {
                     knownLeaderId.set(res.getLeaderId());
+                    notifyLeaderDiscovered(res.getLeaderId(), DataSource.REAL);
                     if (connectionViewModel != null) {
                         connectionViewModel.applyLeaderHint(res.getLeaderId(), ClusterStatusClient.DataSource.REAL);
                     }
@@ -703,15 +769,67 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                         }
                         continue;
                     }
+                    // Nếu Follower chưa biết Leader mới (hint=null lúc đang bầu cử), chờ ngắn rồi thử node kế tiếp
+                    long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                    String nextNode = (redirectCount < redirectPolicy.maxRedirects() && remainingAfter > 500)
+                            ? findNextFailoverNode(visitedNodes) : null;
+                    if (nextNode != null) {
+                        redirectCount++;
+                        try {
+                            Thread.sleep(300);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            throw new CompletionException(ie);
+                        }
+                        targetNodeId = nextNode;
+                        continue;
+                    }
                 } else {
+                    String errMsg = cause.getMessage() != null ? cause.getMessage() : "";
+                    if (errMsg.contains("READ_UNAVAILABLE")) {
+                        // Leader mới bầu chưa kịp xác nhận Quorum ReadIndex: chờ 400ms rồi thử lại 1 lần
+                        long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                        if (redirectCount < redirectPolicy.maxRedirects() && remainingAfter > 600) {
+                            redirectCount++;
+                            visitedNodes.remove(targetNodeId);
+                            try {
+                                Thread.sleep(400);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                throw new CompletionException(ie);
+                            }
+                            continue;
+                        }
+                    }
                     if (nodeSelector != null) {
                         nodeSelector.markFailed(targetNodeId);
                     }
+                    if (targetNodeId.equals(knownLeaderId.get())) {
+                        resetKnownLeader();
+                    }
+                    long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                    String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                    if (nextNode != null) {
+                        targetNodeId = nextNode;
+                        continue;
+                    }
                 }
                 throw new CompletionException(cause);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new CompletionException(e);
             } catch (Exception e) {
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);
+                }
+                if (targetNodeId.equals(knownLeaderId.get())) {
+                    resetKnownLeader();
+                }
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                if (nextNode != null) {
+                    targetNodeId = nextNode;
+                    continue;
                 }
                 throw new CompletionException(e);
             }
@@ -809,6 +927,21 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                 long stepTimeout = Math.min(redirectPolicy.stepTimeoutMs(), Math.max(50, remainingMs));
                 res = client.cancel(request).get(stepTimeout, TimeUnit.MILLISECONDS);
             } catch (TimeoutException te) {
+                if (nodeSelector != null) {
+                    nodeSelector.markFailed(targetNodeId);
+                }
+                if (targetNodeId.equals(knownLeaderId.get())) {
+                    resetKnownLeader();
+                    notifySearchingLeader();
+                }
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                if (nextNode != null) {
+                    logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, nextNode, redirectCount,
+                            "STEP_TIMEOUT_FAILOVER", "RETRY_NEXT_NODE");
+                    targetNodeId = nextNode;
+                    continue;
+                }
                 logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, targetNodeId, redirectCount,
                         "STEP_TIMEOUT", "TIMEOUT_UNKNOWN");
                 return new CancelTicketResponseDto(
@@ -821,6 +954,18 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                         null,
                         "Hết thời gian chờ tại node " + targetNodeId
                 );
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return new CancelTicketResponseDto(
+                        requestId,
+                        "UNKNOWN",
+                        request.getTicketId(),
+                        "INTERRUPTED",
+                        null,
+                        false,
+                        null,
+                        "Bị gián đoạn khi hủy vé"
+                );
             } catch (Exception e) {
                 if (nodeSelector != null) {
                     nodeSelector.markFailed(targetNodeId);
@@ -829,6 +974,14 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                 if (targetNodeId.equals(knownLeaderId.get())) {
                     resetKnownLeader();
                     notifySearchingLeader();
+                }
+                long remainingAfter = redirectPolicy.totalTimeoutMs() - (System.currentTimeMillis() - startTime);
+                String nextNode = remainingAfter > 300 ? findNextFailoverNode(visitedNodes) : null;
+                if (nextNode != null) {
+                    logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, nextNode, redirectCount,
+                            "CONNECTION_ERROR_FAILOVER: " + cause.getMessage(), "RETRY_NEXT_NODE");
+                    targetNodeId = nextNode;
+                    continue;
                 }
                 logStep(requestId, "N/A", "CANCEL_TICKET", targetNodeId, targetNodeId, redirectCount,
                         "CONNECTION_ERROR: " + cause.getMessage(), ERROR_CONNECTION_FAILED);

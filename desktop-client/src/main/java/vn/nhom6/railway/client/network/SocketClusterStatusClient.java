@@ -15,6 +15,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -44,8 +45,8 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
     public static final int DEFAULT_READ_TIMEOUT_MS = 4000;
     public static final String DEFAULT_SENDER_ID = "client-status-monitor";
 
-    private final String host;
-    private final int port;
+    private final List<NodeEndpoint> endpoints;
+    private volatile int activeIndex;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
     private final String senderId;
@@ -66,9 +67,19 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
     }
 
     public SocketClusterStatusClient(String host, int port, int connectTimeoutMs, int readTimeoutMs, String senderId) {
-        this.host = Objects.requireNonNull(host, "host không được null");
-        if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("port ngoài phạm vi [1, 65535]: " + port);
+        this(List.of(new NodeEndpoint("node", Objects.requireNonNull(host, "host không được null"), port)),
+                connectTimeoutMs, readTimeoutMs, senderId);
+    }
+
+    public SocketClusterStatusClient(List<NodeEndpoint> endpoints, int connectTimeoutMs, int readTimeoutMs, String senderId) {
+        if (endpoints == null || endpoints.isEmpty()) {
+            throw new IllegalArgumentException("endpoints không được rỗng");
+        }
+        for (NodeEndpoint ep : endpoints) {
+            Objects.requireNonNull(ep, "endpoint không được null");
+            if (ep.port() < 1 || ep.port() > 65535) {
+                throw new IllegalArgumentException("port ngoài phạm vi [1, 65535]: " + ep.port());
+            }
         }
         if (connectTimeoutMs <= 0) {
             throw new IllegalArgumentException("connectTimeoutMs phải > 0: " + connectTimeoutMs);
@@ -76,7 +87,8 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
         if (readTimeoutMs < 0) {
             throw new IllegalArgumentException("readTimeoutMs không được âm: " + readTimeoutMs);
         }
-        this.port = port;
+        this.endpoints = List.copyOf(endpoints);
+        this.activeIndex = 0;
         this.connectTimeoutMs = connectTimeoutMs;
         this.readTimeoutMs = readTimeoutMs;
         this.senderId = (senderId != null && !senderId.isBlank()) ? senderId : DEFAULT_SENDER_ID;
@@ -86,61 +98,74 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
     @Override
     public CompletableFuture<NodeStatus> getNodeStatus() {
         return CompletableFuture.supplyAsync(() -> {
-            long startTime = System.currentTimeMillis();
-            ObjectNode emptyPayload = MessageCodec.getMapper().createObjectNode();
-            MessageEnvelope<ObjectNode> reqEnvelope = MessageEnvelope.createRequest(
-                    MessageType.NODE_STATUS,
-                    senderId,
-                    emptyPayload
-            );
-            String messageId = reqEnvelope.getMessageId();
+            int total = endpoints.size();
+            int startIdx = Math.floorMod(activeIndex, total);
+            Exception lastException = null;
+            NodeEndpoint lastEndpoint = endpoints.get(startIdx);
 
-            try (Socket socket = new Socket()) {
-                socket.setTcpNoDelay(true);
-                if (readTimeoutMs > 0) {
-                    socket.setSoTimeout(readTimeoutMs);
-                }
-                socket.connect(new InetSocketAddress(host, port), connectTimeoutMs);
+            for (int attempt = 0; attempt < total; attempt++) {
+                int idx = (startIdx + attempt) % total;
+                NodeEndpoint ep = endpoints.get(idx);
+                lastEndpoint = ep;
+                long startTime = System.currentTimeMillis();
+                ObjectNode emptyPayload = MessageCodec.getMapper().createObjectNode();
+                MessageEnvelope<ObjectNode> reqEnvelope = MessageEnvelope.createRequest(
+                        MessageType.NODE_STATUS,
+                        senderId,
+                        emptyPayload
+                );
+                String messageId = reqEnvelope.getMessageId();
 
-                try (OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                     InputStream in = socket.getInputStream()) {
+                try (Socket socket = new Socket()) {
+                    socket.setTcpNoDelay(true);
+                    if (readTimeoutMs > 0) {
+                        socket.setSoTimeout(readTimeoutMs);
+                    }
+                    socket.connect(new InetSocketAddress(ep.host(), ep.port()), connectTimeoutMs);
 
-                    FrameCodec.writeMessage(out, reqEnvelope);
-                    byte[] responseBytes = FrameCodec.readFrame(in);
-                    MessageEnvelope<JsonNode> resEnvelope = MessageCodec.decode(responseBytes);
+                    try (OutputStream out = new BufferedOutputStream(socket.getOutputStream());
+                         InputStream in = socket.getInputStream()) {
 
+                        FrameCodec.writeMessage(out, reqEnvelope);
+                        byte[] responseBytes = FrameCodec.readFrame(in);
+                        MessageEnvelope<JsonNode> resEnvelope = MessageCodec.decode(responseBytes);
+
+                        long elapsed = System.currentTimeMillis() - startTime;
+
+                        // Kiểm tra correlationId khớp messageId gửi đi
+                        String expectedCorrId = reqEnvelope.getMessageId();
+                        String actualCorrId = resEnvelope.getCorrelationId();
+                        if (!Objects.equals(expectedCorrId, actualCorrId)) {
+                            throw new IOException("Lỗi tương quan gói tin: correlationId không khớp (kỳ vọng: "
+                                    + expectedCorrId + ", nhận: " + actualCorrId + ")");
+                        }
+
+                        MessageType type = resEnvelope.getType();
+                        if (type == MessageType.NODE_STATUS_RESPONSE) {
+                            JsonNode payload = resEnvelope.getPayload();
+                            NodeStatus status = parseNodeStatus(payload);
+                            activeIndex = idx;
+                            logCall(ep, messageId, "NODE_STATUS_RESPONSE", "SUCCESS", elapsed, status.nodeId(), status.role());
+                            return status;
+                        } else if (type == MessageType.ERROR_RESPONSE) {
+                            ErrorResponseDto err = MessageCodec.getMapper().treeToValue(
+                                    resEnvelope.getPayload(), ErrorResponseDto.class
+                            );
+                            logCall(ep, messageId, "ERROR_RESPONSE", err != null ? err.getErrorCode() : "UNKNOWN_ERROR", elapsed, null, null);
+                            throw new IOException("Node trả lời ERROR_RESPONSE: " + (err != null ? err.getMessage() : "unknown"));
+                        } else {
+                            logCall(ep, messageId, type != null ? type.name() : "UNKNOWN", "UNEXPECTED_TYPE", elapsed, null, null);
+                            throw new IOException("Nhận loại bản tin không mong đợi: " + type);
+                        }
+                    }
+                } catch (Exception e) {
                     long elapsed = System.currentTimeMillis() - startTime;
-
-                    // Kiểm tra correlationId khớp messageId gửi đi
-                    String expectedCorrId = reqEnvelope.getMessageId();
-                    String actualCorrId = resEnvelope.getCorrelationId();
-                    if (!Objects.equals(expectedCorrId, actualCorrId)) {
-                        throw new IOException("Lỗi tương quan gói tin: correlationId không khớp (kỳ vọng: "
-                                + expectedCorrId + ", nhận: " + actualCorrId + ")");
-                    }
-
-                    MessageType type = resEnvelope.getType();
-                    if (type == MessageType.NODE_STATUS_RESPONSE) {
-                        JsonNode payload = resEnvelope.getPayload();
-                        NodeStatus status = parseNodeStatus(payload);
-                        logCall(messageId, "NODE_STATUS_RESPONSE", "SUCCESS", elapsed, status.nodeId(), status.role());
-                        return status;
-                    } else if (type == MessageType.ERROR_RESPONSE) {
-                        ErrorResponseDto err = MessageCodec.getMapper().treeToValue(
-                                resEnvelope.getPayload(), ErrorResponseDto.class
-                        );
-                        logCall(messageId, "ERROR_RESPONSE", err != null ? err.getErrorCode() : "UNKNOWN_ERROR", elapsed, null, null);
-                        throw new IOException("Node trả lời ERROR_RESPONSE: " + (err != null ? err.getMessage() : "unknown"));
-                    } else {
-                        logCall(messageId, type != null ? type.name() : "UNKNOWN", "UNEXPECTED_TYPE", elapsed, null, null);
-                        throw new IOException("Nhận loại bản tin không mong đợi: " + type);
-                    }
+                    logCall(ep, messageId, "EXCEPTION", e.getClass().getSimpleName() + ": " + e.getMessage(), elapsed, null, null);
+                    lastException = e;
                 }
-            } catch (Exception e) {
-                long elapsed = System.currentTimeMillis() - startTime;
-                logCall(messageId, "EXCEPTION", e.getClass().getSimpleName() + ": " + e.getMessage(), elapsed, null, null);
-                throw new RuntimeException("Lỗi kết nối Socket tới " + host + ":" + port + " (" + e.getMessage() + ")", e);
             }
+            throw new RuntimeException("Lỗi kết nối Socket tới " + lastEndpoint.host() + ":" + lastEndpoint.port()
+                    + " (" + (lastException != null ? lastException.getMessage() : "unknown") + ")", lastException);
         }, executor);
     }
 
@@ -182,10 +207,10 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
         );
     }
 
-    private void logCall(String messageId, String type, String outcome, long elapsedMs, String nodeId, String role) {
+    private void logCall(NodeEndpoint ep, String messageId, String type, String outcome, long elapsedMs, String nodeId, String role) {
         String logEntry = String.format(
                 "[STATUS-CLIENT] messageId=%s, type=%s, endpoint=%s:%d, outcome=%s, elapsedMs=%dms, node=%s, role=%s",
-                messageId, type, host, port, outcome, elapsedMs, nodeId != null ? nodeId : "-", role != null ? role : "-"
+                messageId, type, ep.host(), ep.port(), outcome, elapsedMs, nodeId != null ? nodeId : "-", role != null ? role : "-"
         );
         LOGGER.log(System.Logger.Level.INFO, logEntry);
         System.out.println(logEntry);
@@ -196,17 +221,22 @@ public class SocketClusterStatusClient implements ClusterStatusClient {
         return DataSource.REAL;
     }
 
+    private NodeEndpoint currentEndpoint() {
+        return endpoints.get(Math.floorMod(activeIndex, endpoints.size()));
+    }
+
     @Override
     public String getEndpoint() {
-        return host + ":" + port;
+        NodeEndpoint ep = currentEndpoint();
+        return ep.host() + ":" + ep.port();
     }
 
     public String getHost() {
-        return host;
+        return currentEndpoint().host();
     }
 
     public int getPort() {
-        return port;
+        return currentEndpoint().port();
     }
 
     @Override
