@@ -63,13 +63,8 @@ public class RaftRpcClient implements AutoCloseable {
     private final int connectTimeoutMs;
     private final Duration defaultRpcTimeout;
 
-    private final java.util.concurrent.ExecutorService runtimeIo = new java.util.concurrent.ThreadPoolExecutor(
-            8, 8, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(128), task -> {
-                Thread thread = new Thread(task, "raft-tcp-send");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private final ConcurrentMap<String, java.util.concurrent.ExecutorService> peerIoExecutors =
+            new ConcurrentHashMap<>();
 
     private volatile boolean closed = false;
     private volatile RpcFilterHook filterHook;
@@ -215,13 +210,41 @@ public class RaftRpcClient implements AutoCloseable {
     /** Preserves adapter messageId/correlation and keeps connect/write off the Raft loop. */
     public CompletableFuture<MessageEnvelope<com.fasterxml.jackson.databind.JsonNode>> exchange(
             String peerId, MessageEnvelope<?> request) {
+        if (closed) {
+            return CompletableFuture.failedFuture(new IllegalStateException("RaftRpcClient is closed"));
+        }
+        Objects.requireNonNull(peerId, "peerId must not be null");
+        long enqueuedAtNanos = System.nanoTime();
+        long maxQueueWaitNanos = defaultRpcTimeout.toNanos();
         try {
-            return CompletableFuture.supplyAsync(() -> sendEnvelope(peerId, request,
-                    defaultRpcTimeout, com.fasterxml.jackson.databind.JsonNode.class), runtimeIo)
+            java.util.concurrent.ExecutorService peerIo = executorForPeer(peerId);
+            return CompletableFuture.supplyAsync(() -> {
+                        if (System.nanoTime() - enqueuedAtNanos > maxQueueWaitNanos) {
+                            return CompletableFuture.<MessageEnvelope<com.fasterxml.jackson.databind.JsonNode>>failedFuture(
+                                    new java.util.concurrent.TimeoutException(
+                                            "RPC to " + peerId + " expired while waiting in send queue"));
+                        }
+                        return sendEnvelope(peerId, request,
+                                defaultRpcTimeout, com.fasterxml.jackson.databind.JsonNode.class);
+                    }, peerIo)
                     .thenCompose(future -> future);
         } catch (java.util.concurrent.RejectedExecutionException unavailable) {
             return CompletableFuture.failedFuture(unavailable);
         }
+    }
+
+    /**
+     * Dedicated single-thread I/O bulkhead per peer so a dead/unreachable peer whose TCP connect
+     * blocks until connectTimeoutMs can never starve or queue-overflow RPCs to healthy peers.
+     */
+    private java.util.concurrent.ExecutorService executorForPeer(String peerId) {
+        return peerIoExecutors.computeIfAbsent(peerId, id -> new java.util.concurrent.ThreadPoolExecutor(
+                1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<>(64), task -> {
+                    Thread thread = new Thread(task, "raft-tcp-send-" + id);
+                    thread.setDaemon(true);
+                    return thread;
+                }));
     }
 
     private <T> CompletableFuture<MessageEnvelope<T>> sendEnvelope(
@@ -330,8 +353,9 @@ public class RaftRpcClient implements AutoCloseable {
 
     @Override
     public void close() {
-        runtimeIo.shutdownNow();
         closed = true;
+        peerIoExecutors.values().forEach(java.util.concurrent.ExecutorService::shutdownNow);
+        peerIoExecutors.clear();
         synchronized (connections) {
             connections.forEach((peerId, conn) -> {
                 conn.closeQuietly();
