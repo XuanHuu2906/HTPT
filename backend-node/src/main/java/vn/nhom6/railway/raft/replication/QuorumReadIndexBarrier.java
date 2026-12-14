@@ -131,13 +131,30 @@ public final class QuorumReadIndexBarrier implements BookingRequestHandler.ReadB
                     pending.remove(req);
                     req.cancelTimeout();
                     long effectiveReadIndex = req.startReadIndex >= 1 ? req.startReadIndex : commitIndex;
-                    awaitLocalApply(req.term, effectiveReadIndex).whenComplete((res, err) -> {
-                        if (err != null) {
-                            req.future.completeExceptionally(err);
-                        } else {
-                            req.future.complete(res);
-                        }
-                    });
+                    CompletableFuture<Void> applyFuture = awaiter.awaitIndex(effectiveReadIndex).toCompletableFuture();
+                    if (applyFuture.isDone() && !applyFuture.isCompletedExceptionally()) {
+                        // Already on Raft event loop with verified leadership, term, quorum, and local apply.
+                        req.future.complete(new ReadBarrierResult(effectiveReadIndex, localId));
+                    } else {
+                        // Complete verification off the Raft loop thread to avoid self-deadlock on single-threaded loop.
+                        applyFuture.thenApplyAsync(ignored -> {
+                            LeaderSnapshot after = snapshotSupplier.get();
+                            if (!after.isLeader() || after.currentTerm() != req.term) {
+                                throw new java.util.concurrent.CompletionException(new NotLeaderException(after.leaderId()));
+                            }
+                            if (after.commitIndex() < effectiveReadIndex) {
+                                throw new java.util.concurrent.CompletionException(
+                                        new ReadUnavailableException("commitIndex behind readIndex"));
+                            }
+                            return new ReadBarrierResult(effectiveReadIndex, localId);
+                        }).whenComplete((res, err) -> {
+                            if (err != null) {
+                                req.future.completeExceptionally(err);
+                            } else {
+                                req.future.complete(res);
+                            }
+                        });
+                    }
                 }
             }
         }
@@ -159,7 +176,7 @@ public final class QuorumReadIndexBarrier implements BookingRequestHandler.ReadB
     }
 
     private CompletionStage<ReadBarrierResult> awaitLocalApply(long expectedTerm, long readIndex) {
-        return awaiter.awaitIndex(readIndex).thenApply(ignored -> {
+        return awaiter.awaitIndex(readIndex).thenApplyAsync(ignored -> {
             LeaderSnapshot after = snapshotSupplier.get();
             if (!after.isLeader() || after.currentTerm() != expectedTerm) {
                 throw new java.util.concurrent.CompletionException(new NotLeaderException(after.leaderId()));

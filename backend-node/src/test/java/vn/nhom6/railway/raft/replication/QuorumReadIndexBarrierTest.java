@@ -129,4 +129,34 @@ class QuorumReadIndexBarrierTest {
         assertEquals(1L, res.readIndex());
         assertEquals("node-1", res.leaderId());
     }
+
+    @Test
+    void doesNotDeadlockWhenOnPeerAckRunsOnSingleThreadedRaftLoop() throws Exception {
+        // Simulates ElectionRuntime's single-threaded raftLoop where snapshotSupplier submits to raftLoop
+        AtomicReference<QuorumReadIndexBarrier.LeaderSnapshot> snap = new AtomicReference<>(
+                new QuorumReadIndexBarrier.LeaderSnapshot(true, 3L, "node-1", 8L, 3L));
+        QuorumReadIndexBarrier barrier = new QuorumReadIndexBarrier(
+                "node-1", 5,
+                () -> {
+                    try {
+                        return executor.submit(snap::get).get(2, TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                },
+                () -> {},
+                idx -> CompletableFuture.completedFuture(null),
+                scheduler);
+
+        CompletionStage<ReadBarrierResult> stage = barrier.appendAndAwaitNoOp(Duration.ofSeconds(2));
+        // Deliver peer ACKs ON the single-threaded raftLoop (executor)
+        executor.submit(() -> {
+            barrier.onPeerAck("node-2", 3L, 8L, 3L);
+            barrier.onPeerAck("node-3", 3L, 8L, 3L);
+        }).get(1, TimeUnit.SECONDS);
+
+        ReadBarrierResult res = stage.toCompletableFuture().get(1, TimeUnit.SECONDS);
+        assertEquals(8L, res.readIndex());
+        assertEquals("node-1", res.leaderId());
+    }
 }
