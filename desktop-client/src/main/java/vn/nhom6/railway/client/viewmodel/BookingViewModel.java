@@ -117,6 +117,7 @@ public class BookingViewModel {
     // === Cờ nguyên tử và kiểm soát đa luồng ===
     private final AtomicBoolean isSubmittingAtomic = new AtomicBoolean(false);
     private volatile BookTicketRequestDto activeRequest = null;
+    private volatile CompletableFuture<BookTicketResponseDto> activeCompletionFuture = null;
     private volatile long currentGeneration = 0;
 
     // === Cấu hình và dịch vụ tiêm phụ thuộc ===
@@ -395,10 +396,8 @@ public class BookingViewModel {
         );
         this.activeRequest = normalizedRequest;
 
-        // Chuyển sang SUBMITTING và cập nhật giao diện
+        // Chuyển sang SUBMITTING và cập nhật giao diện (cập nhật currentRequestId TRƯỚC uiState để listener đọc đúng mã mới)
         runOnUi(() -> {
-            busy.set(true);
-            uiState.set(UiState.SUBMITTING);
             currentRequestId.set(reqId);
             waitingDurationSeconds.set(0);
             lateArrivalNote.set("");
@@ -407,13 +406,16 @@ public class BookingViewModel {
             checkCount.set(0);
             sentTimestamp.set(Instant.now().toString());
             message.set("Đang chờ Node xác nhận ghế " + normalizedRequest.getSeatId() + "... (requestId: " + reqId + ")");
+            busy.set(true);
+            uiState.set(UiState.SUBMITTING);
         });
+
+        CompletableFuture<BookTicketResponseDto> completionFuture = new CompletableFuture<>();
+        this.activeCompletionFuture = completionFuture;
 
         // Thiết lập bộ đếm thời gian chờ và hẹn giờ timeout UI
         cancelTimers();
         startTimers(reqId, gen);
-
-        CompletableFuture<BookTicketResponseDto> completionFuture = new CompletableFuture<>();
 
         // Gọi BookingClient bất đồng bộ (D14 JournalingBookingClient đã ghi journal trước khi gửi)
         bookingClient.book(normalizedRequest).whenComplete((result, throwable) -> {
@@ -655,8 +657,25 @@ public class BookingViewModel {
             message.set(p.message() + " (Mã yêu cầu: " + reqId + ")");
 
             String targetSeat = (activeRequest != null) ? activeRequest.getSeatId() : null;
+            String targetTrip = (activeRequest != null && activeRequest.getTripId() != null) ? activeRequest.getTripId() : "SE-001";
             updateSeatStatus(targetSeat, SeatViewModel.SeatStatus.UNKNOWN);
             ensureJournalPending(reqId);
+
+            CompletableFuture<BookTicketResponseDto> cf = this.activeCompletionFuture;
+            if (cf != null && !cf.isDone()) {
+                cf.complete(new BookTicketResponseDto(
+                        reqId,
+                        "UNKNOWN",
+                        null,
+                        targetTrip,
+                        targetSeat,
+                        ErrorPresentationMapper.CODE_TIMEOUT_UNKNOWN,
+                        null,
+                        mock.get(),
+                        null,
+                        p.message()
+                ));
+            }
         });
     }
 

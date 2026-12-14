@@ -540,4 +540,118 @@ public class TicketLookupFlowTest {
                 "PASS", "SKIPPED", "Guarded by environment, awaiting milestone G6/P1"
         ));
     }
+
+    @Test
+    @DisplayName("TC_LKP_17: Khởi động lại Client -> Vé có CANCEL_TICKET CONFIRMED trong Journal hiển thị trạng thái CANCELLED")
+    void testTC_LKP_17_RestartShowsCancelledTicketFromJournal() throws Exception {
+        String bookReqId = "REQ-BOOK-" + UUID.randomUUID();
+        String cancelReqId = "REQ-CANCEL-" + UUID.randomUUID();
+        String ticketUuid = UUID.randomUUID().toString();
+
+        PendingEntry bookEntry = PendingEntry.createPrepared(
+                bookReqId, "BOOK_TICKET",
+                "{\"requestId\":\"" + bookReqId + "\",\"tripId\":\"SE-001\",\"seatId\":\"G02\",\"passengerName\":\"Huu\"}");
+        journal.recordPrepared(bookEntry);
+        journal.markSent(bookReqId);
+        journal.markResolved(bookReqId, "CONFIRMED");
+
+        PendingEntry cancelEntry = PendingEntry.createPrepared(
+                cancelReqId, "CANCEL_TICKET",
+                "{\"requestId\":\"" + cancelReqId + "\",\"ticketId\":\"" + ticketUuid + "\"}");
+        journal.recordPrepared(cancelEntry);
+        journal.markSent(cancelReqId);
+        journal.markResolved(cancelReqId, "CONFIRMED");
+
+        FakeNodeServer leaderNode = getLeaderNode();
+        leaderNode.setCustomRequestResult(bookReqId, new GetRequestResultResponseDto(
+                bookReqId, GetRequestResultResponseDto.STATE_APPLIED_SUCCESS, "BOOK_TICKET", ticketUuid, null, 130L, false
+        ));
+
+        SocketBookingClient socketClient = new SocketBookingClient("127.0.0.1", leaderNode.getPort(), 2000, 2000, "tc-17");
+        resourcesToClose.add(socketClient);
+
+        TicketLookupViewModel vm = new TicketLookupViewModel(socketClient, journal, Runnable::run, null);
+
+        long deadline = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < deadline) {
+            if (!vm.getAllConfirmedTickets().isEmpty()
+                    && ticketUuid.equals(vm.getAllConfirmedTickets().get(0).getTicketId())) {
+                break;
+            }
+            Thread.sleep(25);
+        }
+
+        assertEquals(1, vm.getAllConfirmedTickets().size());
+        TicketViewModel loaded = vm.getAllConfirmedTickets().get(0);
+        assertEquals(ticketUuid, loaded.getTicketId());
+        assertEquals(TicketViewModel.TicketStatus.CANCELLED, loaded.getStatus(),
+                "Vé đã hủy trong Journal phải hiển thị trạng thái CANCELLED sau khi khởi động lại");
+        assertFalse(loaded.isCancellable(), "Vé đã hủy không được phép hủy lại");
+    }
+
+    @Test
+    @DisplayName("TC_LKP_18: Khởi động lại Client -> Vé bị hủy từ máy khác (không còn trên GET_SEATS) hiển thị CANCELLED")
+    void testTC_LKP_18_RestartShowsCancelledTicketFromGetSeats() throws Exception {
+        String bookReqCancelled = "REQ-BOOK-C-" + UUID.randomUUID();
+        String bookReqActive = "REQ-BOOK-A-" + UUID.randomUUID();
+        String ticketCancelled = UUID.randomUUID().toString();
+        String ticketActive = UUID.randomUUID().toString();
+
+        journal.recordPrepared(PendingEntry.createPrepared(
+                bookReqCancelled, "BOOK_TICKET",
+                "{\"requestId\":\"" + bookReqCancelled + "\",\"tripId\":\"SE-001\",\"seatId\":\"G03\",\"passengerName\":\"Khach 1\"}"));
+        journal.markSent(bookReqCancelled);
+        journal.markResolved(bookReqCancelled, "CONFIRMED");
+
+        journal.recordPrepared(PendingEntry.createPrepared(
+                bookReqActive, "BOOK_TICKET",
+                "{\"requestId\":\"" + bookReqActive + "\",\"tripId\":\"SE-001\",\"seatId\":\"G04\",\"passengerName\":\"Khach 2\"}"));
+        journal.markSent(bookReqActive);
+        journal.markResolved(bookReqActive, "CONFIRMED");
+
+        vn.nhom6.railway.client.network.BookingClient stubClient = new vn.nhom6.railway.client.network.BookingClient() {
+            @Override
+            public CompletableFuture<vn.nhom6.railway.client.network.GetSeatsResponseDto> getSeats(
+                    vn.nhom6.railway.protocol.dto.GetSeatsRequestDto request) {
+                return CompletableFuture.completedFuture(new vn.nhom6.railway.client.network.GetSeatsResponseDto(
+                        "SE-001",
+                        List.of(
+                                new vn.nhom6.railway.client.network.SeatInfoDto("G03", "AVAILABLE", null),
+                                new vn.nhom6.railway.client.network.SeatInfoDto("G04", "BOOKED", ticketActive)
+                        ),
+                        10L, "node-1", false));
+            }
+
+            @Override
+            public CompletableFuture<vn.nhom6.railway.client.network.BookTicketResponseDto> book(
+                    vn.nhom6.railway.protocol.dto.BookTicketRequestDto request) {
+                return CompletableFuture.failedFuture(new UnsupportedOperationException());
+            }
+
+            @Override
+            public CompletableFuture<vn.nhom6.railway.client.network.CancelTicketResponseDto> cancel(
+                    vn.nhom6.railway.client.network.CancelTicketRequestDto request) {
+                return CompletableFuture.failedFuture(new UnsupportedOperationException());
+            }
+
+            @Override
+            public CompletableFuture<GetRequestResultResponseDto> getRequestResult(String requestId) {
+                String tid = bookReqCancelled.equals(requestId) ? ticketCancelled : ticketActive;
+                return CompletableFuture.completedFuture(new GetRequestResultResponseDto(
+                        requestId, GetRequestResultResponseDto.STATE_APPLIED_SUCCESS, "BOOK_TICKET", tid, null, 10L, false));
+            }
+        };
+
+        TicketLookupViewModel vm = new TicketLookupViewModel(stubClient, journal, Runnable::run, null);
+
+        TicketViewModel cancelledVm = vm.getAllConfirmedTickets().stream()
+                .filter(t -> bookReqCancelled.equals(t.getRequestId())).findFirst().orElseThrow();
+        TicketViewModel activeVm = vm.getAllConfirmedTickets().stream()
+                .filter(t -> bookReqActive.equals(t.getRequestId())).findFirst().orElseThrow();
+
+        assertEquals(TicketViewModel.TicketStatus.CANCELLED, cancelledVm.getStatus(),
+                "Vé không còn trong GET_SEATS phải chuyển sang CANCELLED");
+        assertEquals(TicketViewModel.TicketStatus.CONFIRMED, activeVm.getStatus(),
+                "Vé vẫn đang giữ ghế trong GET_SEATS phải giữ nguyên CONFIRMED");
+    }
 }

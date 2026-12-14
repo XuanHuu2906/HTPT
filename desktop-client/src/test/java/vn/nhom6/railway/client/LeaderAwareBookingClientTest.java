@@ -7,8 +7,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import vn.nhom6.railway.client.network.BookTicketResponseDto;
+import vn.nhom6.railway.client.network.BookingClient;
+import vn.nhom6.railway.client.network.CancelTicketRequestDto;
+import vn.nhom6.railway.client.network.CancelTicketResponseDto;
 import vn.nhom6.railway.client.network.ClusterEndpoints;
 import vn.nhom6.railway.client.network.ClusterStatusClient;
+import vn.nhom6.railway.client.network.GetRequestResultResponseDto;
+import vn.nhom6.railway.client.network.GetSeatsResponseDto;
 import vn.nhom6.railway.client.network.LeaderAwareBookingClient;
 import vn.nhom6.railway.client.network.MockClusterStatusClient;
 import vn.nhom6.railway.client.network.NodeEndpoint;
@@ -17,8 +22,10 @@ import vn.nhom6.railway.client.network.SocketBookingClient;
 import vn.nhom6.railway.client.smoke.FakeNodeServer;
 import vn.nhom6.railway.client.viewmodel.ClusterConnectionViewModel;
 import vn.nhom6.railway.protocol.dto.BookTicketRequestDto;
+import vn.nhom6.railway.protocol.dto.GetSeatsRequestDto;
 import vn.nhom6.railway.protocol.dto.MessageEnvelope;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,7 +33,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -529,6 +538,72 @@ public class LeaderAwareBookingClientTest {
             assertEquals("node-2", vm.getConnectedNodeId(), "connectedNodeId phải đổi sang node-2 sau redirect");
 
             vm.close();
+        });
+    }
+
+    @Test
+    @DisplayName("Ca 15: CANCEL_TICKET gặp clean EOF trên socket keep-alive cũ -> retry đúng Leader không bị REDIRECT_LOOP_DETECTED")
+    void test15_CancelRetriesSameNodeOnStaleSocketEof() {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            Map<String, NodeEndpoint> map = new HashMap<>();
+            map.put("node-1", new NodeEndpoint("node-1", "127.0.0.1", 9101));
+            map.put("node-4", new NodeEndpoint("node-4", "127.0.0.1", 9104));
+            ClusterEndpoints endpoints = new ClusterEndpoints(map, "node-4");
+
+            AtomicInteger node4Attempts = new AtomicInteger(0);
+            AtomicInteger node1Attempts = new AtomicInteger(0);
+
+            LeaderAwareBookingClient client = new LeaderAwareBookingClient(
+                    endpoints,
+                    ep -> new BookingClient() {
+                        @Override
+                        public CompletableFuture<GetSeatsResponseDto> getSeats(GetSeatsRequestDto request) {
+                            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+                        }
+
+                        @Override
+                        public CompletableFuture<BookTicketResponseDto> book(BookTicketRequestDto request) {
+                            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+                        }
+
+                        @Override
+                        public CompletableFuture<CancelTicketResponseDto> cancel(CancelTicketRequestDto request) {
+                            if ("node-4".equals(ep.nodeId())) {
+                                int attempt = node4Attempts.incrementAndGet();
+                                if (attempt == 1) {
+                                    return CompletableFuture.failedFuture(
+                                            new EOFException("Connection closed by peer (clean EOF)"));
+                                }
+                                return CompletableFuture.completedFuture(new CancelTicketResponseDto(
+                                        request.getRequestId(), "CONFIRMED", request.getTicketId(),
+                                        null, 10L, false, null, "Hủy vé thành công"));
+                            }
+                            node1Attempts.incrementAndGet();
+                            return CompletableFuture.completedFuture(new CancelTicketResponseDto(
+                                    request.getRequestId(), "UNKNOWN", request.getTicketId(),
+                                    "NOT_LEADER", null, false, "node-4", "Not leader"));
+                        }
+
+                        @Override
+                        public CompletableFuture<GetRequestResultResponseDto> getRequestResult(String requestId) {
+                            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+                        }
+                    },
+                    new RedirectPolicy(3, 3000, 10000),
+                    null,
+                    "node-4"
+            );
+            clientsToClose.add(client);
+
+            String requestId = UUID.randomUUID().toString();
+            CancelTicketResponseDto res = client.cancel(new CancelTicketRequestDto(requestId, "TKT-001"))
+                    .get(5, TimeUnit.SECONDS);
+
+            assertTrue(res.isConfirmed(), "Hủy vé phải CONFIRMED sau khi mở lại socket tới node-4");
+            assertEquals(requestId, res.getRequestId(), "requestId phải được giữ nguyên");
+            assertEquals(2, node4Attempts.get(), "node-4 phải được gọi lại 1 lần sau clean EOF");
+            assertEquals(0, node1Attempts.get(), "Không được failover nhầm sang node-1 khi chỉ là stale keep-alive EOF");
+            assertEquals("node-4", client.getKnownLeaderId(), "knownLeaderId phải giữ nguyên node-4");
         });
     }
 
