@@ -180,6 +180,7 @@ public class TicketLookupViewModel {
                     if (!exists) {
                         String parsedSeat = "—";
                         String parsedTrip = "SE-001";
+                        String parsedPassenger = "—";
                         if (entry.getPayload() != null && !entry.getPayload().isBlank()) {
                             try {
                                 com.fasterxml.jackson.databind.JsonNode node =
@@ -190,22 +191,72 @@ public class TicketLookupViewModel {
                                 if (node.hasNonNull("tripId")) {
                                     parsedTrip = node.get("tripId").asText();
                                 }
+                                if (node.hasNonNull("passengerName")) {
+                                    parsedPassenger = node.get("passengerName").asText();
+                                }
                             } catch (Exception ignored) {
                             }
                         }
+                        final String finalSeat = parsedSeat;
+                        final String finalTrip = parsedTrip;
+                        final String finalPassenger = parsedPassenger;
+                        final String createdAtStr = entry.getCreatedAt().toString();
                         TicketViewModel tvm = new TicketViewModel(
                                 reqId,
                                 "TCK-" + reqId.substring(0, Math.min(8, reqId.length())),
-                                parsedSeat,
-                                parsedTrip,
-                                "—",
-                                entry.getCreatedAt().toString(),
+                                finalSeat,
+                                finalTrip,
+                                finalPassenger,
+                                createdAtStr,
                                 "1.250.000 VNĐ",
                                 TicketViewModel.TicketStatus.CONFIRMED,
                                 "chưa xác minh",
                                 "REAL"
                         );
                         allConfirmedTickets.add(tvm);
+
+                        // Tự động tra cứu GET_REQUEST_RESULT ở nền để thay mã giả TCK-* bằng ticketId UUID thật từ DB
+                        // Nếu cụm vừa reset DB (trả NOT_FOUND) thì tự ẩn vé cũ không còn tồn tại trong DB
+                        if (!mockMode) {
+                            bookingClient.getRequestResult(reqId).whenComplete((res, err) -> {
+                                if (err == null && res != null) {
+                                    if ("NOT_FOUND".equalsIgnoreCase(res.getState())
+                                            || "NOT_FOUND".equalsIgnoreCase(res.getReasonCode())) {
+                                        runOnUi(() -> {
+                                            allConfirmedTickets.removeIf(t -> reqId.equals(t.getRequestId()));
+                                            displayedTickets.removeIf(t -> reqId.equals(t.getRequestId()));
+                                        });
+                                    } else if (res.getTicketId() != null && !res.getTicketId().isBlank()) {
+                                        runOnUi(() -> {
+                                            TicketViewModel resolved = new TicketViewModel(
+                                                    reqId,
+                                                    res.getTicketId(),
+                                                    finalSeat,
+                                                    finalTrip,
+                                                    finalPassenger,
+                                                    createdAtStr,
+                                                    "1.250.000 VNĐ",
+                                                    TicketViewModel.TicketStatus.CONFIRMED,
+                                                    null,
+                                                    "REAL"
+                                            );
+                                            for (int i = 0; i < allConfirmedTickets.size(); i++) {
+                                                if (reqId.equals(allConfirmedTickets.get(i).getRequestId())) {
+                                                    allConfirmedTickets.set(i, resolved);
+                                                    break;
+                                                }
+                                            }
+                                            for (int i = 0; i < displayedTickets.size(); i++) {
+                                                if (reqId.equals(displayedTickets.get(i).getRequestId())) {
+                                                    displayedTickets.set(i, resolved);
+                                                    break;
+                                                }
+                                            }
+                                        });
+                                    }
+                                }
+                            });
+                        }
                     }
                 }
             }
