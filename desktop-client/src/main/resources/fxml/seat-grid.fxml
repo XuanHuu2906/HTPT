@@ -46,6 +46,7 @@
 
     <!-- Card 2: Vùng Thông báo Trạng thái Màn hình (Screen State Banner) -->
     <HBox fx:id="statusBannerBox" alignment="CENTER_LEFT" spacing="10.0"
+          visible="false" managed="false"
           styleClass="status-banner, status-idle">
         <children>
             <ProgressIndicator fx:id="statusProgressIndicator" visible="false" managed="false"

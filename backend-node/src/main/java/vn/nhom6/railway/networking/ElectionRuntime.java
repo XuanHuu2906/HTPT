@@ -52,6 +52,7 @@ import vn.nhom6.railway.raft.election.VoteRpcAdapter;
 import vn.nhom6.railway.raft.election.WriteAvailabilityPolicy;
 import vn.nhom6.railway.raft.replication.AppendRetryCoordinator;
 import vn.nhom6.railway.raft.replication.CommitAdvancer;
+import vn.nhom6.railway.raft.replication.QuorumReadIndexBarrier;
 import vn.nhom6.railway.raft.replication.RaftReadBarrier;
 import vn.nhom6.railway.raft.replication.RaftReplicationService;
 import vn.nhom6.railway.raft.replication.ReplicationTracker;
@@ -95,7 +96,7 @@ public final class ElectionRuntime implements AutoCloseable {
 
     // Client-facing booking/read consensus bridges
     private final BookingRaftBridge bookingBridge;
-    private final RaftReadBarrier readBarrier;
+    private final QuorumReadIndexBarrier readBarrier;
     private final BookingRequestHandler.CommandSubmitter commandSubmitter;
     private final BookingRequestHandler.CancelCommandSubmitter cancelCommandSubmitter;
     private final GetRequestResultHandler getRequestResultHandler;
@@ -247,13 +248,28 @@ public final class ElectionRuntime implements AutoCloseable {
             this.bookingBridge = new BookingRaftBridge(
                     raftPort, applyAdapter, bookingRepository, bundle.fingerprintLookup(), bridgeTimeout);
 
-            // Build leader-side NO_OP ReadBarrier (SPEC-04 §7).
+            // Build leader-side RAM-only ReadIndex barrier (zero NO_OP disk writes per read).
             RaftReplicationService.Scheduler deadlineScheduler = (task, delayMillis) -> {
                 ScheduledFuture<?> future = deadlines.schedule(task, delayMillis, TimeUnit.MILLISECONDS);
                 return () -> future.cancel(false);
             };
-            this.readBarrier = new RaftReadBarrier(
-                    createLoopSerializedReadBarrierPort(),
+            this.readBarrier = new QuorumReadIndexBarrier(
+                    localId,
+                    remotePeers.size() + 1,
+                    () -> callOnLoopUnchecked(() -> {
+                        long ci = state.commitIndex();
+                        long ct = (ci >= RaftLogEntry.FIRST_INDEX && ci <= state.lastLogIndex())
+                                ? state.termAt(ci) : 0L;
+                        String leader = state.role() == Role.LEADER ? localId : state.leaderId();
+                        return new QuorumReadIndexBarrier.LeaderSnapshot(
+                                state.role() == Role.LEADER, state.currentTerm(), leader, ci, ct);
+                    }),
+                    () -> election.execute(() -> {
+                        RaftReplicationService current = activeReplication;
+                        if (current != null && state.role() == Role.LEADER) {
+                            current.replicateAll();
+                        }
+                    }),
                     applyAdapter::awaitIndex,
                     deadlineScheduler);
 
@@ -361,6 +377,12 @@ public final class ElectionRuntime implements AutoCloseable {
                     }
                     core.deliverCommittedEntries();
                 }
+                if (readBarrier != null && readBarrier.pendingCount() > 0) {
+                    long ci = state.commitIndex();
+                    long ct = (ci >= RaftLogEntry.FIRST_INDEX && ci <= state.lastLogIndex())
+                            ? state.termAt(ci) : 0L;
+                    readBarrier.onPeerAck(peerId, state.currentTerm(), ci, ct);
+                }
             }
 
             @Override
@@ -412,11 +434,10 @@ public final class ElectionRuntime implements AutoCloseable {
         this.activeReplication = replication;
         this.activeAvailability = availability;
 
-        // Per Raft Figure 8: if uncommitted entries from a previous term exist on this newly elected
-        // Leader, append one current-term NO_OP so they can be committed once replicated to a quorum.
-        if (state.lastLogIndex() > state.commitIndex()) {
-            core.appendCommand(RaftLogEntry.COMMAND_TYPE_NO_OP, "{}");
-        }
+        // Per Raft Figure 8 / §6.4: append ONE current-term NO_OP upon election so commitIndex >= 1
+        // and this Leader commits an entry in its current term, enabling RAM-only ReadIndex reads.
+        core.appendCommand(RaftLogEntry.COMMAND_TYPE_NO_OP, "{}");
+        replication.replicateAll();
     }
 
     /** Called on the serialized Raft event loop on any step-down or failure. */
