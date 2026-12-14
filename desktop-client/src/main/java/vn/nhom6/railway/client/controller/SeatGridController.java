@@ -226,6 +226,16 @@ public class SeatGridController {
         initSeatsRefreshService();
         if (realFlow && seatsRefreshService != null) {
             seatsRefreshService.refreshNow();
+            seatsRefreshService.startPeriodicRefresh(3000L);
+            if (seatGridPane != null) {
+                seatGridPane.sceneProperty().addListener((obs, oldScene, newScene) -> {
+                    if (newScene == null && seatsRefreshService != null) {
+                        seatsRefreshService.stopPeriodicRefresh();
+                    } else if (newScene != null && seatsRefreshService != null) {
+                        seatsRefreshService.startPeriodicRefresh(3000L);
+                    }
+                });
+            }
         }
     }
 
