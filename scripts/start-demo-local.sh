@@ -4,7 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "=== [1/4] Khoi dong cum 10 container Docker (5 Backend Nodes + 5 PostgreSQL 16) ==="
+echo "=== [1/4] Khoi dong 5 Backend Node, 5 PostgreSQL va hang cho dat ve ==="
 docker compose -f docker/compose.dev.yml --profile nodes up -d
 
 echo "=== [2/4] Mo cua so JavaFX Cluster Monitor ==="

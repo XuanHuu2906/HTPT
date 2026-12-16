@@ -2,6 +2,7 @@ package vn.nhom6.railway.networking;
 
 import vn.nhom6.railway.booking.ConnectionFactory;
 import vn.nhom6.railway.booking.BookingRequestHandler;
+import vn.nhom6.railway.booking.BookingQueue;
 import vn.nhom6.railway.persistence.JdbcBookingRepository;
 import vn.nhom6.railway.persistence.JdbcRaftStorage;
 import vn.nhom6.railway.persistence.DbStateLoader;
@@ -55,6 +56,7 @@ public class NodeMain implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private Thread shutdownHook;
     private ElectionRuntime ownedElectionRuntime;
+    private BookingQueue bookingQueue;
     private volatile DbStateLoader.NodeStartupState startupState;
 
     public NodeMain(NodeConfig config) {
@@ -97,12 +99,17 @@ public class NodeMain implements AutoCloseable {
             }, "raft-failure-shutdown").start();
         });
         try {
-            var node = new NodeMain(config, new UnavailableBookingService(), runtime.election(),
-                    persistentHandler(
-                            config,
-                            runtime.commandSubmitter(),
-                            runtime.cancelCommandSubmitter(),
-                            runtime.readBarrier()));
+            var handler = persistentHandler(config, runtime.commandSubmitter(),
+                    runtime.cancelCommandSubmitter(), runtime.readBarrier());
+            var node = new NodeMain(config, new UnavailableBookingService(), runtime.election(), handler);
+            if (!environment.getOrDefault("BOOKING_QUEUE_HOST", "").isBlank()) {
+                node.bookingQueue = new BookingQueue(environment, config.nodeId(), handler,
+                        () -> "LEADER".equals(runtime.election().status().role()));
+                handler.enableQueueAdmission();
+                node.clientRegistry.register(MessageType.BOOK_TICKET, node.bookingQueue::admit);
+                node.clientRegistry.register(MessageType.CANCEL_TICKET, node.bookingQueue::admit);
+                node.clientDispatcher.enableQueueAdmission();
+            }
             node.ownedElectionRuntime = runtime;
             node.clientRegistry.register(MessageType.GET_REQUEST_RESULT,
                     req -> runtime.getRequestResultHandler().handleEnvelope(req, config.nodeId()));
@@ -295,6 +302,7 @@ public class NodeMain implements AutoCloseable {
             clientServer.start();
             raftServer.start();
             if (election != null) election.start();
+            if (bookingQueue != null) bookingQueue.start();
         } catch (Exception failure) {
             clientServer.stop();
             raftServer.stop();
@@ -361,6 +369,7 @@ public class NodeMain implements AutoCloseable {
     }
 
     private void closeElection() {
+        if (bookingQueue != null) bookingQueue.close();
         if (ownedElectionRuntime != null) ownedElectionRuntime.close();
         else if (election != null) election.close();
     }

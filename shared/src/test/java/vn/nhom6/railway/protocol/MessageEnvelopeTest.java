@@ -94,9 +94,11 @@ class MessageEnvelopeTest {
   }
 
   @Test
-  @DisplayName("MessageType enum should contain all 17 types specified in SPEC-03 Section 3.1")
+  @DisplayName("MessageType enum should contain all 19 types specified in SPEC-03 Section 3.1")
   void testMessageTypeEnumCompleteness() {
-    assertEquals(17, MessageType.values().length);
+    assertEquals(19, MessageType.values().length);
+    assertFalse(MessageType.GET_LOCAL_SEATS.isResponse());
+    assertTrue(MessageType.GET_LOCAL_SEATS_RESPONSE.isResponse());
 
     assertNotNull(MessageType.valueOf("GET_SEATS"));
     assertNotNull(MessageType.valueOf("GET_SEATS_RESPONSE"));

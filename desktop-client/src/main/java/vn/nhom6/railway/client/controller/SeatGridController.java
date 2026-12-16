@@ -31,6 +31,7 @@ import vn.nhom6.railway.client.ClientFactory;
 import vn.nhom6.railway.client.SeatsRefreshService;
 import vn.nhom6.railway.client.network.ClientConfig;
 import vn.nhom6.railway.client.network.DevSupportBridge;
+import vn.nhom6.railway.client.network.VerificationLevel;
 import vn.nhom6.railway.client.viewmodel.BookingViewModel;
 import vn.nhom6.railway.client.viewmodel.SeatViewModel;
 import vn.nhom6.railway.client.viewmodel.SeatViewModel.ScreenState;
@@ -178,6 +179,7 @@ public class SeatGridController {
             "Ghế đang chọn: (Chưa chọn ghế nào)");
     private final BooleanProperty hasSelectedSeatsProperty = new SimpleBooleanProperty(false);
 
+    private final BooleanProperty readOnlySeats = new SimpleBooleanProperty(false);
     private SeatsRefreshService seatsRefreshService;
 
     private Runnable onBackAction;
@@ -304,11 +306,30 @@ public class SeatGridController {
             return;
         }
 
+        ClientConfig cfg = ClientConfig.loadDefault();
+        if (cfg.isSocketMode() || cfg.isReleaseMode()) {
+            var level = seatsRefreshService.verificationProperty();
+            readOnlySeats.bind(level.isNotEqualTo(VerificationLevel.VERIFIED)
+                    .and(level.isNotEqualTo(VerificationLevel.QUEUE_AVAILABLE)));
+            if (continueBtn != null) {
+                continueBtn.textProperty().bind(Bindings.when(level.isEqualTo(VerificationLevel.QUEUE_AVAILABLE))
+                        .then("Gửi yêu cầu xếp hàng").otherwise("Đặt vé ➜"));
+            }
+        }
         if (verificationBadgeLabel != null) {
             verificationBadgeLabel.textProperty().bind(
                     Bindings.createStringBinding(
-                            () -> "[" + seatsRefreshService.getVerification().getDisplayName() + "]",
-                            seatsRefreshService.verificationProperty()));
+                            () -> {
+                                var snapshot = seatsRefreshService.getLatestSnapshot();
+                                if (seatsRefreshService.getVerification() == VerificationLevel.QUEUE_AVAILABLE && snapshot != null) {
+                                    return snapshot.getReplicaNodeId() + " · Xếp hàng";
+                                }
+                                if (seatsRefreshService.getVerification() == VerificationLevel.LOCAL_REPLICA
+                                        && snapshot != null) {
+                                    return snapshot.getReplicaNodeId() + " · Chỉ xem";
+                                }
+                                return "[" + seatsRefreshService.getVerification().getDisplayName() + "]";
+                            }, seatsRefreshService.verificationProperty(), seatsRefreshService.latestSnapshotProperty()));
             seatsRefreshService.verificationProperty().addListener((obs, oldVal, newVal) -> {
                 if (newVal != null) {
                     verificationBadgeLabel.getStyleClass().removeAll("badge-unverified", "badge-verified");
@@ -354,9 +375,9 @@ public class SeatGridController {
         BookingViewModel bvm = ClientFactory.getBookingViewModel();
         if (continueBtn != null) {
             if (bvm != null) {
-                continueBtn.disableProperty().bind(hasSelectedSeatsProperty.not().or(bvm.busyProperty()));
+                continueBtn.disableProperty().bind(hasSelectedSeatsProperty.not().or(bvm.busyProperty()).or(readOnlySeats));
             } else {
-                continueBtn.disableProperty().bind(hasSelectedSeatsProperty.not());
+                continueBtn.disableProperty().bind(hasSelectedSeatsProperty.not().or(readOnlySeats));
             }
         }
         if (seatGridPane != null && bvm != null) {
@@ -533,7 +554,7 @@ public class SeatGridController {
     }
 
     public void handleSeatClick(SeatViewModel vm) {
-        if (vm == null) {
+        if (vm == null || readOnlySeats.get()) {
             return;
         }
 
@@ -650,6 +671,9 @@ public class SeatGridController {
     }
 
     public void openBookingDialog() {
+        if (readOnlySeats.get()) {
+            return;
+        }
         var fxmlLocation = getClass().getResource("/fxml/booking-dialog.fxml");
         if (fxmlLocation == null) {
             String errorMsg = "LỖI: Không tìm thấy tệp giao diện /fxml/booking-dialog.fxml!";
@@ -663,6 +687,7 @@ public class SeatGridController {
             BookingDialogController dialogController = loader.getController();
             dialogController.setBookingViewModel(ClientFactory.getBookingViewModel());
             dialogController.setSelectedSeats(getSelectedSeats());
+            dialogController.readOnlySeatsProperty().bind(readOnlySeats);
 
             Stage dialogStage = new Stage();
             dialogStage.setTitle("Xác nhận đặt vé");
@@ -679,7 +704,11 @@ public class SeatGridController {
             dialogController.setDialogStage(dialogStage);
             dialogStage.setScene(new Scene(dialogRoot));
             dialogStage.setResizable(false);
-            dialogStage.showAndWait();
+            try {
+                dialogStage.showAndWait();
+            } finally {
+                dialogController.readOnlySeatsProperty().unbind();
+            }
 
             Map<String, BookingOutcome> seatOutcomes = dialogController.getSeatOutcomes();
             Optional<BookingOutcome> outcomeOpt = dialogController.getOutcome();

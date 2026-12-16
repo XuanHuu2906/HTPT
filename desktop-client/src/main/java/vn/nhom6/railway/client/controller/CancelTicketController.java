@@ -227,6 +227,8 @@ public class CancelTicketController {
                         } else {
                             applyCancelOutcome(CancelOutcomeOption.UNKNOWN_TIMEOUT, isRealSocket);
                         }
+                    } else if (res.isQueued()) {
+                        applyQueuedCancelOutcome(res.getQueueNumber());
                     } else if (res.isConfirmed()) {
                         applyCancelOutcome(CancelOutcomeOption.CANCELLED_SUCCESS, isRealSocket);
                     } else if (res.isRejected()) {
@@ -268,6 +270,36 @@ public class CancelTicketController {
         if (resultDetailLabel != null) {
             resultDetailLabel.setText(msg);
             setLabelStyle(resultDetailLabel, "cancel-detail-rejected");
+        }
+        if (closeBtn != null) {
+            closeBtn.setText("Đóng");
+            closeBtn.getStyleClass().clear();
+            closeBtn.getStyleClass().add("btn-primary");
+        }
+        if (dialogStage != null) {
+            dialogStage.sizeToScene();
+        }
+    }
+
+    private void applyQueuedCancelOutcome(Long queueNumber) {
+        if (resultProgress != null) {
+            resultProgress.setVisible(false);
+            resultProgress.setManaged(false);
+        }
+        setBoxStyle(resultBox, "cancel-box-unknown");
+        String title = "⏳ ĐÃ XẾP HÀNG HỦY VÉ #" + queueNumber;
+        this.lastResultTitle = title;
+        if (resultTitleLabel != null) {
+            resultTitleLabel.setText(title);
+            setLabelStyle(resultTitleLabel, "cancel-title-unknown");
+        }
+        String detail = "Yêu cầu hủy vé " + (ticket != null ? ticket.getTicketId() : "")
+                + " đã nhận số thứ tự #" + queueNumber
+                + ". Bạn có thể đóng ứng dụng; hệ thống sẽ xử lý theo thứ tự khi cụm đủ đa số 3/5.";
+        this.lastResultDetail = detail;
+        if (resultDetailLabel != null) {
+            resultDetailLabel.setText(detail);
+            setLabelStyle(resultDetailLabel, "cancel-detail-unknown");
         }
         if (closeBtn != null) {
             closeBtn.setText("Đóng");

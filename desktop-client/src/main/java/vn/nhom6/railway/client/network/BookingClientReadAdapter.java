@@ -141,6 +141,14 @@ public class BookingClientReadAdapter implements ReadAdapter {
                             "INTERNAL_ERROR",
                             "Lỗi khi đọc sơ đồ ghế: " + msg
                     );
+                })
+                .thenCompose(snapshot -> {
+                    if (snapshot.isSuccess() || snapshot.getSource() != DataSource.REAL) {
+                        return CompletableFuture.completedFuture(snapshot);
+                    }
+                    return bookingClient.getLocalSeats(request)
+                            .thenApply(SeatsSnapshot::fromReplica)
+                            .exceptionally(localFailure -> snapshot);
                 });
     }
 

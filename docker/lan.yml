@@ -82,6 +82,9 @@ services:
         case ",$$NODE_PEERS," in *",$$NODE_ID@$$LAN_IP:9200,"*) ;; *) echo 'Self peer must match LAN_IP' >&2; exit 2;; esac
         exec java -cp '/app/backend-node.jar:/app/lib/*' vn.nhom6.railway.node.NodeMain
     environment:
+      BOOKING_QUEUE_HOST: ${BOOKING_QUEUE_HOST:-}
+      BOOKING_QUEUE_PORT: ${BOOKING_QUEUE_PORT:-5540}
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-}
       NODE_ID: ${NODE_ID:?Set NODE_ID to the assigned node-1..node-5}
       LAN_IP: ${LAN_IP:?Set this laptop's measured LAN IPv4}
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}

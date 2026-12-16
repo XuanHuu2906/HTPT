@@ -16,6 +16,9 @@ public enum VerificationLevel {
      */
     UNVERIFIED("Chưa xác minh", "badge-unverified", "⚠ Dữ liệu chưa qua read barrier (UNVERIFIED)"),
 
+    QUEUE_AVAILABLE("Bản sao · Có thể xếp hàng", "badge-unverified", "Bản sao cục bộ, hàng chờ đang được cấu hình"),
+    LOCAL_REPLICA("Bản sao · Chỉ xem", "badge-unverified", "Dữ liệu cục bộ có thể chậm hơn cụm"),
+
     /**
      * Dữ liệu đã được xác minh tuyến tính hóa thông qua Raft Read Barrier (TV4-D19).
      */

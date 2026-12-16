@@ -2,6 +2,7 @@ package vn.nhom6.railway.client.network;
 
 import vn.nhom6.railway.protocol.dto.BookTicketRequestDto;
 import vn.nhom6.railway.protocol.dto.GetSeatsRequestDto;
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -21,6 +22,11 @@ public interface BookingClient {
      * @return {@link CompletableFuture} chứa danh sách 10 ghế và trạng thái (AVAILABLE / BOOKED)
      */
     CompletableFuture<GetSeatsResponseDto> getSeats(GetSeatsRequestDto request);
+
+    /** Best-effort, display-only read of one applied replica. */
+    default CompletableFuture<LocalSeatsResponseDto> getLocalSeats(GetSeatsRequestDto request) {
+        return CompletableFuture.failedFuture(new UnsupportedOperationException("Local seat reads unavailable"));
+    }
 
     /**
      * Gửi yêu cầu đặt vé tàu (SPEC-03 §4.2 - BOOK_TICKET).

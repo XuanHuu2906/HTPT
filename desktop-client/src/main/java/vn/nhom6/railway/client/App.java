@@ -33,6 +33,7 @@ import java.io.IOException;
  */
 public class App extends Application {
 
+    private javafx.animation.Timeline queuePoll;
     public static final int DEFAULT_WIDTH = 1080;
     public static final int DEFAULT_HEIGHT = 740;
     public static final int MIN_WIDTH = 1040;
@@ -45,6 +46,12 @@ public class App extends Application {
             cfg = ClientConfig.loadDefault();
             cfg.validateForStartup();
             ClientFactory.initializeForConfig(cfg);
+            if (cfg.isSocketMode() || cfg.isReleaseMode()) {
+                queuePoll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(4),
+                        e -> ClientFactory.getPendingRequestsViewModel().refreshQueuedResult()));
+                queuePoll.setCycleCount(javafx.animation.Animation.INDEFINITE);
+                queuePoll.play();
+            }
         } catch (RuntimeException configError) {
             showConfigErrorScreen(primaryStage, configError);
             return;
@@ -202,6 +209,7 @@ public class App extends Application {
 
     @Override
     public void stop() throws Exception {
+        if (queuePoll != null) queuePoll.stop();
         var j = ClientFactory.getJournal();
         if (j != null && !j.isClosed()) {
             try {

@@ -6,6 +6,7 @@ import vn.nhom6.railway.client.storage.PendingState;
 import vn.nhom6.railway.client.storage.PersistentPendingJournal;
 import vn.nhom6.railway.protocol.dto.BookTicketRequestDto;
 import vn.nhom6.railway.protocol.dto.GetSeatsRequestDto;
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -51,6 +52,11 @@ public class JournalingBookingClient implements BookingClient, Closeable {
     }
 
     @Override
+    public CompletableFuture<LocalSeatsResponseDto> getLocalSeats(GetSeatsRequestDto request) {
+        return delegate.getLocalSeats(request);
+    }
+
+    @Override
     public CompletableFuture<GetSeatsResponseDto> getSeats(GetSeatsRequestDto request) {
         // GET_SEATS là thao tác đọc, không cần ghi journal
         return delegate.getSeats(request);
@@ -58,6 +64,10 @@ public class JournalingBookingClient implements BookingClient, Closeable {
 
     @Override
     public CompletableFuture<BookTicketResponseDto> book(BookTicketRequestDto request) {
+        return book(request, false);
+    }
+
+    public CompletableFuture<BookTicketResponseDto> book(BookTicketRequestDto request, boolean waitForQueueReceipt) {
         Objects.requireNonNull(request, "request không được null");
 
         String payload;
@@ -73,7 +83,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
                 "BOOK_TICKET",
                 payload,
                 hash,
-                PendingState.PREPARED,
+                waitForQueueReceipt ? PendingState.AWAITING_QUEUE_RECEIPT : PendingState.PREPARED,
                 Instant.now(),
                 null,
                 0,
@@ -100,7 +110,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
         // BƯỚC 3: Gửi qua delegate client
         return delegate.book(request).whenComplete((response, throwable) -> {
             if (throwable != null) {
-                if (isFailedNotSent(throwable)) {
+                if (!waitForQueueReceipt && isFailedNotSent(throwable)) {
                     try {
                         journal.markFailedNotSent(request.getRequestId(), "FAILED_NOT_SENT");
                         LOGGER.info(String.format("[JOURNAL-CLIENT] Lỗi trước khi gửi requestId=%s -> markFailedNotSent", request.getRequestId()));
@@ -115,6 +125,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
             }
 
             if (response != null) {
+                recordQueueReceipt(response);
                 String outcome = response.getOutcome();
                 if ("CONFIRMED".equals(outcome) || "REJECTED".equals(outcome)) {
                     try {
@@ -172,6 +183,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
 
         return delegate.book(request).whenComplete((response, throwable) -> {
             if (response != null) {
+                recordQueueReceipt(response);
                 String outcome = response.getOutcome();
                 if ("CONFIRMED".equals(outcome) || "REJECTED".equals(outcome)) {
                     try {
@@ -229,6 +241,10 @@ public class JournalingBookingClient implements BookingClient, Closeable {
 
     @Override
     public CompletableFuture<CancelTicketResponseDto> cancel(CancelTicketRequestDto request) {
+        return cancel(request, false);
+    }
+
+    public CompletableFuture<CancelTicketResponseDto> cancel(CancelTicketRequestDto request, boolean waitForQueueReceipt) {
         if (request == null) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("request không được null"));
         }
@@ -250,7 +266,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
                 "CANCEL_TICKET",
                 payload,
                 hash,
-                PendingState.PREPARED,
+                waitForQueueReceipt ? PendingState.AWAITING_QUEUE_RECEIPT : PendingState.PREPARED,
                 Instant.now(),
                 null,
                 0,
@@ -267,7 +283,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
             return CompletableFuture.failedFuture(new IOException("Không thể ghi journal bền vững trước khi gửi: " + e.getMessage(), e));
         }
 
-        // BƯỚC 2: Đánh dấu đã gửi (SENT_UNRESOLVED)
+        // BƯỚC 2: Đánh dấu đã gửi (SENT_UNRESOLVED / giữ AWAITING_QUEUE_RECEIPT)
         try {
             journal.markSent(requestId);
         } catch (Exception e) {
@@ -277,7 +293,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
         // BƯỚC 3: Gửi qua delegate client
         return delegate.cancel(request).whenComplete((response, throwable) -> {
             if (throwable != null) {
-                if (isFailedNotSent(throwable)) {
+                if (!waitForQueueReceipt && isFailedNotSent(throwable)) {
                     try {
                         journal.markFailedNotSent(requestId, "FAILED_NOT_SENT");
                         LOGGER.info(String.format("[JOURNAL-CLIENT] Lỗi trước khi gửi hủy vé requestId=%s -> markFailedNotSent", requestId));
@@ -291,6 +307,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
             }
 
             if (response != null) {
+                recordCancelQueueReceipt(response);
                 String outcome = response.getOutcome();
                 if ("CONFIRMED".equals(outcome) || "REJECTED".equals(outcome)) {
                     try {
@@ -301,7 +318,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
                         LOGGER.log(Level.WARNING, "[JOURNAL-CLIENT] Không thể cập nhật trạng thái RESOLVED vào journal: " + e.getMessage(), e);
                     }
                 } else {
-                    LOGGER.info(String.format("[JOURNAL-CLIENT] Phản hồi hủy vé outcome=%s cho requestId=%s, giữ nguyên SENT_UNRESOLVED",
+                    LOGGER.info(String.format("[JOURNAL-CLIENT] Phản hồi hủy vé outcome=%s cho requestId=%s, giữ nguyên pending",
                             outcome, requestId));
                 }
             }
@@ -346,6 +363,7 @@ public class JournalingBookingClient implements BookingClient, Closeable {
 
         return delegate.cancel(request).whenComplete((response, throwable) -> {
             if (response != null) {
+                recordCancelQueueReceipt(response);
                 String outcome = response.getOutcome();
                 if ("CONFIRMED".equals(outcome) || "REJECTED".equals(outcome)) {
                     try {
@@ -357,6 +375,26 @@ public class JournalingBookingClient implements BookingClient, Closeable {
                 }
             }
         });
+    }
+
+    private void recordQueueReceipt(BookTicketResponseDto response) {
+        if (response.isQueued()) {
+            try {
+                journal.markQueued(response.getRequestId(), response.getQueueNumber());
+            } catch (IOException ex) {
+                LOGGER.log(Level.WARNING, "Không lưu được số thứ tự", ex);
+            }
+        }
+    }
+
+    private void recordCancelQueueReceipt(CancelTicketResponseDto response) {
+        if (response.isQueued()) {
+            try {
+                journal.markQueued(response.getRequestId(), response.getQueueNumber());
+            } catch (IOException ex) {
+                LOGGER.log(Level.WARNING, "Không lưu được số thứ tự hủy vé", ex);
+            }
+        }
     }
 
     private static boolean isFailedNotSent(Throwable throwable) {

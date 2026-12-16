@@ -253,7 +253,8 @@ public class SeatsRefreshService implements AutoCloseable {
                 // Cập nhật mức xác minh trên từng ghế
                 seat.setVerification(snapshot.getVerification());
 
-                if (seat.getStatus() == SeatStatus.SELECTED) {
+                if (seat.getStatus() == SeatStatus.SELECTED
+                        && snapshot.getVerification() != VerificationLevel.LOCAL_REPLICA) {
                     // Xử lý xung đột lựa chọn của người dùng
                     if (serverStatus == SeatStatus.BOOKED) {
                         // Ghế vừa có người khác đặt thành công -> HỦY CHỌN, chuyển BOOKED
@@ -287,7 +288,13 @@ public class SeatsRefreshService implements AutoCloseable {
             hasConflictProperty.set(conflict);
             conflictWarningProperty.set(conflictMsg);
 
-            if (snapshot.isUnavailable()) {
+            if (snapshot.getVerification() == VerificationLevel.QUEUE_AVAILABLE) {
+                statusMessageProperty.set("Bản sao từ " + snapshot.getReplicaNodeId()
+                        + ". Có thể xếp hàng. Vé được xác nhận khi có đa số 3/5.");
+            } else if (snapshot.getVerification() == VerificationLevel.LOCAL_REPLICA) {
+                statusMessageProperty.set("Bản sao từ " + snapshot.getReplicaNodeId()
+                        + " có thể chưa cập nhật. Chỉ xem ghế đến khi cụm xác minh lại.");
+            } else if (snapshot.isUnavailable()) {
                 statusMessageProperty.set(
                         "⚠ READ_UNAVAILABLE: Không chứng minh được trạng thái hiện hành. Sơ đồ ghế chuyển Chưa rõ (UNKNOWN).");
             } else if (!snapshot.isSuccess()) {
@@ -313,8 +320,7 @@ public class SeatsRefreshService implements AutoCloseable {
             Set<String> set = new HashSet<>();
             for (PendingEntry entry : pendingEntries) {
                 if ("BOOK_TICKET".equals(entry.getCommandType()) &&
-                        (entry.getState() == PendingState.PREPARED
-                                || entry.getState() == PendingState.SENT_UNRESOLVED)) {
+                        entry.getState().isPending()) {
                     String payload = entry.getPayload();
                     if (payload != null && !payload.isBlank()) {
                         try {

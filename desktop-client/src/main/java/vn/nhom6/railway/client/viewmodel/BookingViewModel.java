@@ -346,7 +346,7 @@ public class BookingViewModel {
         vn.nhom6.railway.client.model.BookingIntent newIntent = vn.nhom6.railway.client.model.BookingIntent.fromBookRequest(request);
         if (j != null) {
             java.util.List<PendingEntry> unresolved = j.loadPending().stream()
-                    .filter(p -> p.getState() == PendingState.SENT_UNRESOLVED || p.getState() == PendingState.PREPARED)
+                    .filter(p -> p.getState().isPending())
                     .toList();
             for (PendingEntry pEntry : unresolved) {
                 // Bỏ qua nếu chính là request này đang được retry
@@ -418,7 +418,11 @@ public class BookingViewModel {
         startTimers(reqId, gen);
 
         // Gọi BookingClient bất đồng bộ (D14 JournalingBookingClient đã ghi journal trước khi gửi)
-        bookingClient.book(normalizedRequest).whenComplete((result, throwable) -> {
+        boolean queueRequest = seatsRefreshService != null
+                && seatsRefreshService.getVerification() == vn.nhom6.railway.client.network.VerificationLevel.QUEUE_AVAILABLE;
+        var delivery = queueRequest && bookingClient instanceof JournalingBookingClient journalClient
+                ? journalClient.book(normalizedRequest, true) : bookingClient.book(normalizedRequest);
+        delivery.whenComplete((result, throwable) -> {
             cancelTimers();
             runOnUi(() -> {
                 // Kiểm tra generation để phản hồi cũ không đè trạng thái của lần đặt mới
@@ -964,7 +968,7 @@ public class BookingViewModel {
         PersistentPendingJournal j = getJournal();
         if (j != null) {
             java.util.List<PendingEntry> unresolved = j.loadPending().stream()
-                    .filter(p -> p.getState() == PendingState.SENT_UNRESOLVED || p.getState() == PendingState.PREPARED)
+                    .filter(p -> p.getState().isPending())
                     .toList();
 
             for (PendingEntry pEntry : unresolved) {
@@ -1026,7 +1030,14 @@ public class BookingViewModel {
 
         CompletableFuture<CancelTicketResponseDto> completionFuture = new CompletableFuture<>();
 
-        bookingClient.cancel(request).whenComplete((result, throwable) -> runOnUi(() -> {
+        boolean queueRequest = seatsRefreshService != null
+                && seatsRefreshService.getVerification() == vn.nhom6.railway.client.network.VerificationLevel.QUEUE_AVAILABLE;
+        CompletableFuture<CancelTicketResponseDto> cancelDelivery = queueRequest
+                && bookingClient instanceof JournalingBookingClient journalClient
+                ? journalClient.cancel(request, true)
+                : bookingClient.cancel(request);
+
+        cancelDelivery.whenComplete((result, throwable) -> runOnUi(() -> {
             isSubmittingAtomic.set(false);
             busy.set(false);
             if (throwable != null) {
@@ -1039,7 +1050,10 @@ public class BookingViewModel {
             ErrorPresentation presentation = ErrorPresentationMapper.mapCancelResponse(result);
             errorCode.set(presentation.rawCode() != null ? presentation.rawCode() : "");
 
-            if (result.isConfirmed()) {
+            if (result.isQueued()) {
+                uiState.set(UiState.UNKNOWN);
+                message.set(presentation.message());
+            } else if (result.isConfirmed()) {
                 uiState.set(UiState.SUCCESS);
                 message.set(presentation.message());
                 triggerSeatsRefresh();

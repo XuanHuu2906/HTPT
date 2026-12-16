@@ -43,7 +43,7 @@ Màu sắc phải có nhãn/ký hiệu đi kèm, không dựa duy nhất vào m�
 
 ## 4. Luồng người dùng đặt vé
 
-1. Mở Client, tải ghế bằng `GET_SEATS` (khi chưa đọc được dữ liệu đáng tin cậy, hiển thị placeholder/status warning).
+1. Mở Client, tải ghế bằng `GET_SEATS`. Nếu không xác minh được qua Leader, thử `GET_LOCAL_SEATS` trên các node. Khi đọc được bản sao kèm `queueEnabled=true`, hiển thị tên node nguồn, nhãn “Xếp hàng” và cho phép gửi yêu cầu đặt/hủy vào hàng chờ FIFO; khi `queueEnabled=false`, hiển thị nhãn “Chỉ xem” và khóa đặt vé tới khi đọc có quorum trở lại. Nếu mọi node đều không đọc được, hiển thị UNKNOWN.
 2. Nhân viên chọn ghế và nhập `passengerName` dùng cho demo.
 3. Khi nhấn **Đặt vé**, sinh một `requestId` duy nhất, lưu ID + loại lệnh + payload chuẩn hóa vào pending journal cục bộ bền vững **trước lần gửi đầu**, giữ cho đến khi xác định kết quả. Journal chỉ phục vụ retry, không phải authoritative booking DB. Nếu không lưu được thì chưa gửi. Khởi động lại Client phải khôi phục và tra cứu pending thay vì tự tạo ý định mới.
 4. Nếu Node trả `NOT_LEADER`, kết nối `leaderHint` nếu có, retry **cùng requestId và payload**.
@@ -62,6 +62,7 @@ Khi hint null/cũ/không kết nối được, thử danh sách endpoint Client 
 - Vé đã hủy vẫn xuất hiện lịch sử với trạng thái `CANCELLED`; không tự xóa khỏi Client chỉ vì ghế trống.
 - Phân trang theo cursor SPEC-03, không sắp thứ tự giao dịch bằng timestamp; refresh từ trang đầu để cập nhật vé đã hủy ở trang cũ. GET_TICKET_HISTORY chỉ trả vé, không có endpoint stream event trong v1.
 - Khi Client không chắc hủy thành công, tra cứu cùng requestId như luồng đặt.
+- Khi yêu cầu đặt hoặc hủy đang ở trạng thái `QUEUED` (`#queueNumber`), khách có thể đóng ứng dụng; khi cụm phục hồi đủ 3/5 node, Leader tự xử lý lần lượt theo số thứ tự. Khi ứng dụng đang mở hoặc mở lại, Client tự động tra cứu `GET_REQUEST_RESULT`, làm mới sơ đồ ghế + danh sách vé và hiện thanh thông báo nổi báo rõ kết quả từng yêu cầu.
 
 ## 6. Kiến trúc JavaFX
 

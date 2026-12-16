@@ -16,6 +16,19 @@ public class CancelTicketResponseDto {
     private final boolean mock;
     private final String leaderHint;
     private final String message;
+    private final Long queueNumber;
+
+    public CancelTicketResponseDto(
+            String requestId,
+            String outcome,
+            String ticketId,
+            String reasonCode,
+            Long appliedLogIndex,
+            boolean mock,
+            String leaderHint,
+            String message) {
+        this(requestId, outcome, ticketId, reasonCode, appliedLogIndex, mock, leaderHint, message, null);
+    }
 
     @JsonCreator
     public CancelTicketResponseDto(
@@ -26,7 +39,8 @@ public class CancelTicketResponseDto {
             @JsonProperty("appliedLogIndex") Long appliedLogIndex,
             @JsonProperty("mock") boolean mock,
             @JsonProperty("leaderHint") String leaderHint,
-            @JsonProperty("message") String message) {
+            @JsonProperty("message") String message,
+            @JsonProperty("queueNumber") Long queueNumber) {
         this.requestId = requestId;
         this.outcome = outcome;
         this.ticketId = ticketId;
@@ -35,6 +49,7 @@ public class CancelTicketResponseDto {
         this.mock = mock;
         this.leaderHint = leaderHint;
         this.message = message;
+        this.queueNumber = queueNumber;
     }
 
     public String getRequestId() {
@@ -67,6 +82,14 @@ public class CancelTicketResponseDto {
 
     public String getMessage() {
         return message;
+    }
+
+    public Long getQueueNumber() {
+        return queueNumber;
+    }
+
+    public boolean isQueued() {
+        return "QUEUED".equals(outcome) && queueNumber != null;
     }
 
     public boolean isConfirmed() {

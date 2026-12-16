@@ -16,10 +16,18 @@ public class BookTicketResponseDto {
     private final boolean mock;
     private final String leaderHint; // nullable, e.g. "node-2"
     private final String message;
+    private final Long queueNumber;
 
     public BookTicketResponseDto(String requestId, String outcome, String ticketId, String tripId,
                                  String seatId, String reasonCode, Long appliedLogIndex,
                                  boolean mock, String leaderHint, String message) {
+        this(requestId, outcome, ticketId, tripId, seatId, reasonCode, appliedLogIndex, mock, leaderHint, message, null);
+    }
+
+    public BookTicketResponseDto(String requestId, String outcome, String ticketId, String tripId, String seatId,
+                                 String reasonCode, Long appliedLogIndex, boolean mock, String leaderHint,
+                                 String message, Long queueNumber) {
+        this.queueNumber = queueNumber;
         this.requestId = requestId;
         this.outcome = outcome;
         this.ticketId = ticketId;
@@ -70,6 +78,14 @@ public class BookTicketResponseDto {
 
     public String getMessage() {
         return message;
+    }
+
+    public Long getQueueNumber() {
+        return queueNumber;
+    }
+
+    public boolean isQueued() {
+        return "QUEUED".equals(outcome) && queueNumber != null;
     }
 
     public boolean isConfirmed() {

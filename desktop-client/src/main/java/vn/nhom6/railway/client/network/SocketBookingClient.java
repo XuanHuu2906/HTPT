@@ -7,6 +7,7 @@ import vn.nhom6.railway.protocol.dto.ErrorResponseDto;
 import vn.nhom6.railway.protocol.dto.FrameCodec;
 import vn.nhom6.railway.protocol.dto.GetRequestResultRequestDto;
 import vn.nhom6.railway.protocol.dto.GetSeatsRequestDto;
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
 import vn.nhom6.railway.protocol.dto.MessageEnvelope;
 import vn.nhom6.railway.protocol.dto.MessageType;
 
@@ -204,6 +205,26 @@ public class SocketBookingClient implements BookingClient, AutoCloseable {
         }, executor);
     }
 
+    @Override
+    public CompletableFuture<LocalSeatsResponseDto> getLocalSeats(GetSeatsRequestDto request) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                var envelope = MessageEnvelope.createRequest(MessageType.GET_LOCAL_SEATS, senderId, request);
+                var response = sendAndReceive(envelope);
+                if (response.getType() != MessageType.GET_LOCAL_SEATS_RESPONSE) {
+                    throw new IOException("Local seat snapshot unavailable");
+                }
+                var local = MessageCodec.decodePayload(response, LocalSeatsResponseDto.class);
+                if (!request.getTripId().equals(local.tripId()) || !local.nodeId().equals(response.getSenderId())) {
+                    throw new IOException("Local seat snapshot source mismatch");
+                }
+                return local;
+            } catch (IOException ex) {
+                throw new CompletionException(ex);
+            }
+        }, executor);
+    }
+
     /**
      * Gửi yêu cầu đặt vé qua TCP (SPEC-03 §4.2 - BOOK_TICKET).
      * <p>
@@ -256,6 +277,17 @@ public class SocketBookingClient implements BookingClient, AutoCloseable {
                             ? payload.get("appliedLogIndex").asLong()
                             : null;
 
+                    Long queueNumber = null;
+                    if ("QUEUED".equals(outcome) || (payload != null && payload.hasNonNull("queueNumber"))) {
+                        var receipt = MessageCodec.decodePayload(resEnvelope,
+                                vn.nhom6.railway.protocol.dto.BookTicketResponseDto.class);
+                        receipt.validate();
+                        if (!requestId.equals(outRequestId) || !request.getSeatId().equals(seatId)
+                                || !request.getTripId().equals(tripId)) {
+                            throw new IOException("Queue receipt does not match the booking");
+                        }
+                        queueNumber = receipt.getQueueNumber();
+                    }
                     logCall(requestId, messageId, "BOOK_TICKET", outcome, elapsed);
                     return new BookTicketResponseDto(
                             outRequestId,
@@ -267,7 +299,7 @@ public class SocketBookingClient implements BookingClient, AutoCloseable {
                             appliedLogIndex,
                             false, // Không phải mock!
                             null,
-                            "CONFIRMED".equalsIgnoreCase(outcome) ? "Đặt vé thành công" : "Bị từ chối");
+                            "CONFIRMED".equalsIgnoreCase(outcome) ? "Đặt vé thành công" : outcome, queueNumber);
 
                 } else if (resType == MessageType.ERROR_RESPONSE) {
                     ErrorResponseDto err = MessageCodec.decodePayload(resEnvelope, ErrorResponseDto.class);
@@ -384,6 +416,16 @@ public class SocketBookingClient implements BookingClient, AutoCloseable {
                     Long appliedLogIndex = (payload != null && payload.hasNonNull("appliedLogIndex"))
                             ? payload.get("appliedLogIndex").asLong()
                             : null;
+                    Long queueNumber = (payload != null && payload.hasNonNull("queueNumber"))
+                            ? payload.get("queueNumber").asLong()
+                            : null;
+                    if ("QUEUED".equals(outcome)) {
+                        if (queueNumber == null || queueNumber < 1
+                                || !requestId.equals(outRequestId)
+                                || !request.getTicketId().equals(ticketId)) {
+                            throw new IOException("Queue receipt does not match the cancel request");
+                        }
+                    }
 
                     logCall(requestId, messageId, "CANCEL_TICKET", outcome, elapsed);
                     return new CancelTicketResponseDto(
@@ -394,7 +436,8 @@ public class SocketBookingClient implements BookingClient, AutoCloseable {
                             appliedLogIndex,
                             false,
                             null,
-                            "CONFIRMED".equalsIgnoreCase(outcome) ? "Hủy vé thành công" : "Bị từ chối");
+                            "CONFIRMED".equalsIgnoreCase(outcome) ? "Hủy vé thành công" : outcome,
+                            queueNumber);
 
                 } else if (resType == MessageType.ERROR_RESPONSE) {
                     ErrorResponseDto err = MessageCodec.decodePayload(resEnvelope, ErrorResponseDto.class);

@@ -66,7 +66,7 @@ public class ProtocolV1FreezeCompatibilityTest {
         assertFalse(MessageDispatcher.isSupportedProtocolVersion(0));
         assertFalse(MessageDispatcher.isSupportedProtocolVersion(2));
 
-        assertEquals(17, MessageDispatcher.FROZEN_V1_MESSAGE_TYPES.size());
+        assertEquals(19, MessageDispatcher.FROZEN_V1_MESSAGE_TYPES.size());
         for (MessageType type : MessageType.values()) {
             assertTrue(MessageDispatcher.isFrozenV1MessageType(type), "Missing frozen type: " + type);
         }
@@ -90,10 +90,11 @@ public class ProtocolV1FreezeCompatibilityTest {
     }
 
     @Test
-    @DisplayName("Old v1 Client and Release Node parse and exchange all 17 MessageTypes over TCP framing")
+    @DisplayName("Client and Release Node parse and exchange all supported v1 MessageTypes over TCP framing")
     void testOldClientAndReleaseNodeExchangeAllProtocolV1Types() throws Exception {
         HandlerRegistry clientRegistry = new HandlerRegistry()
                 .register(MessageType.GET_SEATS, req -> replyFromFixture(req, "getSeatsResponse"))
+                .register(MessageType.GET_LOCAL_SEATS, req -> replyFromFixture(req, "getLocalSeatsResponse"))
                 .register(MessageType.BOOK_TICKET, req -> replyFromFixture(req, "bookTicketResponse"))
                 .register(MessageType.CANCEL_TICKET, req -> replyFromFixture(req, "cancelTicketResponse"))
                 .register(MessageType.GET_REQUEST_RESULT, req -> replyFromFixture(req, "getRequestResultResponse"))
@@ -120,6 +121,7 @@ public class ProtocolV1FreezeCompatibilityTest {
 
         Map<String, Integer> requestFixtureToPort = Map.of(
                 "getSeatsRequest", clientServer.getPort(),
+                "getLocalSeatsRequest", clientServer.getPort(),
                 "bookTicketRequest", clientServer.getPort(),
                 "cancelTicketRequest", clientServer.getPort(),
                 "getRequestResultRequest", clientServer.getPort(),
@@ -158,7 +160,7 @@ public class ProtocolV1FreezeCompatibilityTest {
         observedTypes.add(decodedErr.getType());
 
         assertEquals(EnumSet.allOf(MessageType.class), observedTypes,
-                "All 17 MessageTypes must be verified across old-client <-> release-node parsing");
+                "All supported v1 MessageTypes must be verified across old-client <-> release-node parsing");
     }
 
     @Test

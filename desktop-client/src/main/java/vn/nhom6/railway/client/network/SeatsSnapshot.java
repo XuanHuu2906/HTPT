@@ -2,6 +2,8 @@ package vn.nhom6.railway.client.network;
 
 import vn.nhom6.railway.client.viewmodel.SeatViewModel.SeatStatus;
 
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
+
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -22,6 +24,7 @@ public final class SeatsSnapshot {
     public static final int EXPECTED_SEAT_COUNT = 10;
 
     private final String tripId;
+    private final String replicaNodeId;
     private final Map<String, SeatStatus> seats;
     private final VerificationLevel verification;
     private final DataSource source;
@@ -41,6 +44,13 @@ public final class SeatsSnapshot {
             String leaderId,
             String errorCode,
             String errorMessage) {
+        this(tripId, seats, verification, source, asOf, readIndex, leaderId, errorCode, errorMessage, null);
+    }
+
+    private SeatsSnapshot(String tripId, Map<String, SeatStatus> seats, VerificationLevel verification,
+            DataSource source, Instant asOf, Long readIndex, String leaderId, String errorCode,
+            String errorMessage, String replicaNodeId) {
+        this.replicaNodeId = replicaNodeId;
         this.tripId = (tripId != null && !tripId.isBlank()) ? tripId : DEFAULT_TRIP_ID;
         this.verification = Objects.requireNonNullElse(verification, VerificationLevel.UNVERIFIED);
         this.source = Objects.requireNonNullElse(source, DataSource.NONE);
@@ -60,6 +70,18 @@ public final class SeatsSnapshot {
             map.putIfAbsent(seatId, SeatStatus.UNKNOWN);
         }
         this.seats = Collections.unmodifiableMap(map);
+    }
+
+    public static SeatsSnapshot fromReplica(LocalSeatsResponseDto replica) {
+        Map<String, SeatStatus> states = new LinkedHashMap<>();
+        replica.seats().forEach((id, status) -> states.put(id, SeatStatus.valueOf(status)));
+        var level = replica.queueEnabled() ? VerificationLevel.QUEUE_AVAILABLE : VerificationLevel.LOCAL_REPLICA;
+        return new SeatsSnapshot(replica.tripId(), states, level, DataSource.REAL,
+                Instant.now(), null, null, null, null, replica.nodeId());
+    }
+
+    public String getReplicaNodeId() {
+        return replicaNodeId;
     }
 
     public static SeatsSnapshot unverified(

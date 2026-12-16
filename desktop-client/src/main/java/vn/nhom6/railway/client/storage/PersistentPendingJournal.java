@@ -283,7 +283,7 @@ public final class PersistentPendingJournal implements Closeable {
             if (existing == null) {
                 throw new NoSuchElementException("Không tìm thấy entry cho requestId: " + requestId);
             }
-            if (existing.getState() == PendingState.RESOLVED) {
+            if (existing.getState() == PendingState.RESOLVED || existing.getState() == PendingState.QUEUED) {
                 // Đã RESOLVED thì không chuyển ngược lại SENT_UNRESOLVED
                 return;
             }
@@ -297,6 +297,17 @@ public final class PersistentPendingJournal implements Closeable {
     /**
      * Đánh dấu yêu cầu đã nhận được kết quả cuối cùng từ server (CONFIRMED hoặc REJECTED).
      */
+    public void markQueued(String requestId, long number) throws IOException {
+        synchronized (writeLock) {
+            checkNotClosed();
+            PendingEntry entry = entries.get(requestId);
+            if (entry == null || entry.getState() == PendingState.RESOLVED || entry.getState() == PendingState.QUEUED) return;
+            var queued = entry.withQueueNumber(number);
+            appendLine(queued);
+            entries.put(requestId, queued);
+        }
+    }
+
     public void markResolved(String requestId, String outcome) throws IOException {
         Objects.requireNonNull(requestId, "requestId không được null");
         Objects.requireNonNull(outcome, "outcome không được null");
@@ -325,6 +336,8 @@ public final class PersistentPendingJournal implements Closeable {
                 throw new NoSuchElementException("Không tìm thấy entry cho requestId: " + requestId);
             }
 
+            if (existing.getState() == PendingState.QUEUED || existing.getState() == PendingState.RESOLVED
+                    || existing.getState() == PendingState.AWAITING_QUEUE_RECEIPT) return;
             PendingEntry updated = existing.withState(PendingState.FAILED_NOT_SENT);
             appendLine(updated);
             entries.put(requestId, updated);

@@ -13,6 +13,41 @@
       "passengerName": "Khach demo"
     }
   },
+  "getLocalSeatsRequest": {
+    "protocolVersion": 1,
+    "messageId": "22100000-0000-4000-8000-000000000001",
+    "correlationId": null,
+    "type": "GET_LOCAL_SEATS",
+    "senderId": "client-1",
+    "sentAt": "2026-10-29T10:00:00Z",
+    "payload": {
+      "tripId": "SE-001"
+    }
+  },
+  "getLocalSeatsResponse": {
+    "protocolVersion": 1,
+    "messageId": "22100000-0000-4000-8000-000000000002",
+    "correlationId": "22100000-0000-4000-8000-000000000001",
+    "type": "GET_LOCAL_SEATS_RESPONSE",
+    "senderId": "node-3",
+    "sentAt": "2026-10-29T10:00:01Z",
+    "payload": {
+      "tripId": "SE-001",
+      "nodeId": "node-3",
+      "seats": {
+        "G01": "AVAILABLE",
+        "G02": "AVAILABLE",
+        "G03": "AVAILABLE",
+        "G04": "AVAILABLE",
+        "G05": "BOOKED",
+        "G06": "AVAILABLE",
+        "G07": "AVAILABLE",
+        "G08": "AVAILABLE",
+        "G09": "AVAILABLE",
+        "G10": "AVAILABLE"
+      }
+    }
+  },
   "getSeatsRequest": {
     "protocolVersion": 1,
     "messageId": "a1111111-2222-3333-4444-555555555555",

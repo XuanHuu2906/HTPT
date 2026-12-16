@@ -61,6 +61,13 @@ public final class ErrorPresentationMapper {
         String serverMsg = dto.getMessage();
         String outcome = dto.getOutcome();
 
+        if (dto.isQueued()) {
+            return new ErrorPresentation(PresentationKind.UNKNOWN, "Đã xếp hàng",
+                    "Ghế " + dto.getSeatId() + " · Số thứ tự #" + dto.getQueueNumber()
+                            + ". Hệ thống sẽ xử lý khi cụm đủ đa số.",
+                    STYLE_UNKNOWN, false, false, true, "Theo dõi ở mục yêu cầu chờ xử lý",
+                    "QUEUED", serverMsg, mock, null);
+        }
         if ("CONFIRMED".equalsIgnoreCase(outcome)) {
             String seatInfo = (dto.getSeatId() != null && !dto.getSeatId().isBlank()) ? " (Ghế " + dto.getSeatId() + ")"
                     : "";
@@ -117,7 +124,9 @@ public final class ErrorPresentationMapper {
                 return mapKnownErrorCode(CODE_NOT_LEADER, serverMsg, mock);
             } else if (Objects.equals(CODE_READ_UNAVAILABLE, reason)) {
                 return mapKnownErrorCode(CODE_READ_UNAVAILABLE, serverMsg, mock);
-            } else if (Objects.equals(CODE_TIMEOUT_UNKNOWN, reason) || reason == null || reason.isBlank()) {
+            } else if (Objects.equals(CODE_TIMEOUT_UNKNOWN, reason)
+                    || "NOT_LEADER_UNRESOLVED".equals(reason)
+                    || reason == null || reason.isBlank()) {
                 return mapKnownErrorCode(CODE_TIMEOUT_UNKNOWN, serverMsg, mock);
             } else {
                 // Nếu là mã lỗi chuẩn khác trả trong UNKNOWN outcome
@@ -147,8 +156,25 @@ public final class ErrorPresentationMapper {
         }
 
         boolean mock = dto.isMock();
-        String serverMsg = null;
+        String serverMsg = dto.getMessage();
         String outcome = dto.getOutcome();
+
+        if (dto.isQueued()) {
+            return new ErrorPresentation(
+                    PresentationKind.UNKNOWN,
+                    "Đã xếp hàng hủy vé",
+                    "Hủy vé " + dto.getTicketId() + " · Số thứ tự #" + dto.getQueueNumber()
+                            + ". Hệ thống sẽ xử lý khi cụm đủ đa số.",
+                    STYLE_UNKNOWN,
+                    false,
+                    false,
+                    true,
+                    "Theo dõi ở mục yêu cầu chờ xử lý",
+                    "QUEUED",
+                    serverMsg,
+                    mock,
+                    null);
+        }
 
         if ("CONFIRMED".equalsIgnoreCase(outcome)) {
             String ticketInfo = (dto.getTicketId() != null && !dto.getTicketId().isBlank()) ? " " + dto.getTicketId()
