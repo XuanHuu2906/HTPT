@@ -3,6 +3,8 @@ package vn.nhom6.railway.client.controller;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -64,6 +66,11 @@ public class BookingDialogController {
     private final Map<String, BookingOutcome> seatOutcomes = new LinkedHashMap<>();
     private Stage dialogStage;
     private boolean isSubmitting = false;
+    private final BooleanProperty readOnlySeats = new SimpleBooleanProperty(false);
+
+    BooleanProperty readOnlySeatsProperty() {
+        return readOnlySeats;
+    }
 
     @FXML
     public void initialize() {
@@ -106,6 +113,8 @@ public class BookingDialogController {
             passengerNameField.textProperty().addListener((obs, oldVal, newVal) -> handleNameChanged(newVal));
         }
 
+        readOnlySeats.addListener((obs, oldValue, newValue) ->
+                handleNameChanged(passengerNameField != null ? passengerNameField.getText() : ""));
         bindViewModel();
     }
 
@@ -248,7 +257,12 @@ public class BookingDialogController {
         // Kiểm tra danh sách ghế
         BookingFormValidator.ValidationResult seatsResult = BookingFormValidator.validateSeats(selectedSeats);
 
-        if (!nameResult.isValid()) {
+        if (readOnlySeats.get()) {
+            showError("Chỉ xem sơ đồ ghế. Vui lòng đợi cụm xác minh lại trước khi đặt vé.");
+            if (confirmBtn != null) {
+                confirmBtn.setDisable(true);
+            }
+        } else if (!nameResult.isValid()) {
             showError(nameResult.message());
             if (confirmBtn != null) {
                 confirmBtn.setDisable(true);
@@ -306,7 +320,7 @@ public class BookingDialogController {
      * Thực thi luồng đặt tuần tự toàn bộ danh sách ghế đã chọn với họ tên truyền vào.
      */
     public void submitBooking(String rawName) {
-        if (isSubmitting || (bookingViewModel != null && bookingViewModel.isBusy())) {
+        if (readOnlySeats.get() || isSubmitting || (bookingViewModel != null && bookingViewModel.isBusy())) {
             return;
         }
         BookingFormValidator.ValidationResult nameResult = BookingFormValidator.validateName(rawName);
@@ -375,13 +389,15 @@ public class BookingDialogController {
                             seatOutcomes.put(seatId, seatOutcome);
                             bookSeatsSequentially(seatsToBook, index + 1, normalizedName);
                         } catch (Throwable ex) {
-                            ex.printStackTrace();
+                            System.getLogger(BookingDialogController.class.getName())
+                                    .log(System.Logger.Level.WARNING, "Lỗi xử lý kết quả đặt ghế " + seatId, ex);
                             seatOutcomes.put(seatId, BookingOutcome.unknown("Lỗi xử lý kết quả: " + ex.getMessage()));
                             finalizeBatchBooking(seatsToBook);
                         }
                     }));
         } catch (Throwable syncEx) {
-            syncEx.printStackTrace();
+            System.getLogger(BookingDialogController.class.getName())
+                    .log(System.Logger.Level.WARNING, "Lỗi đồng bộ khi gửi đặt ghế " + seatId, syncEx);
             runOnFx(() -> {
                 BookingOutcome seatOutcome = toSeatOutcome(null, syncEx);
                 seatOutcomes.put(seatId, seatOutcome);
@@ -396,6 +412,10 @@ public class BookingDialogController {
             return BookingOutcome.unknown(presentation.message());
         }
         ErrorPresentation presentation = ErrorPresentationMapper.mapBookingResponse(result);
+        if (result != null && result.isQueued()) {
+            return new BookingOutcome(BookingOutcome.BookingStatus.UNKNOWN, "QUEUED",
+                    result.getQueueNumber().toString(), presentation.message());
+        }
         if (presentation.isConfirmed()) {
             return BookingOutcome.confirmed(result.getTicketId(), presentation.message());
         } else if (presentation.isRejected()) {
@@ -419,6 +439,7 @@ public class BookingDialogController {
         List<String> confirmedTickets = new ArrayList<>();
         List<String> rejectedDetails = new ArrayList<>();
         List<String> unknownSeats = new ArrayList<>();
+        List<String> queuedSeats = new ArrayList<>();
         String firstRejectCode = null;
 
         for (String seatId : seatsToBook) {
@@ -436,13 +457,23 @@ public class BookingDialogController {
                         ? o.getReasonCode() : "REJECTED";
                 rejectedDetails.add(seatId + " (" + reason + ")");
             } else {
-                unknownSeats.add(seatId);
+                if (o != null && "QUEUED".equals(o.getReasonCode())) {
+                    queuedSeats.add(seatId + " (#" + o.getReferenceCode() + ")");
+                } else {
+                    unknownSeats.add(seatId);
+                }
             }
         }
 
         String refSummary = String.join(", ", confirmedTickets);
         String summaryMessage;
-        if (confirmedSeats.size() == seatsToBook.size()) {
+        if (!queuedSeats.isEmpty()) {
+            summaryMessage = "Đã xếp hàng: " + String.join(", ", queuedSeats);
+            if (!confirmedSeats.isEmpty()) summaryMessage += ". Đã xác nhận: " + String.join(", ", confirmedSeats);
+            if (!rejectedDetails.isEmpty()) summaryMessage += ". Từ chối: " + String.join(", ", rejectedDetails);
+            if (!unknownSeats.isEmpty()) summaryMessage += ". Chưa rõ: " + String.join(", ", unknownSeats);
+            this.outcome = new BookingOutcome(BookingOutcome.BookingStatus.UNKNOWN, "QUEUED", null, summaryMessage);
+        } else if (confirmedSeats.size() == seatsToBook.size()) {
             summaryMessage = String.format("Đặt thành công %d/%d ghế (%s). Mã vé: %s",
                     confirmedSeats.size(), seatsToBook.size(), String.join(", ", confirmedSeats), refSummary);
             this.outcome = BookingOutcome.confirmed(refSummary, summaryMessage);
@@ -480,6 +511,11 @@ public class BookingDialogController {
             return ErrorPresentationMapper.mapCode(ErrorPresentationMapper.CODE_TIMEOUT_UNKNOWN, null, false);
         }
         String customMsg = result.getMessage();
+        if ("QUEUED".equals(result.getReasonCode())) {
+            return new ErrorPresentation(PresentationKind.UNKNOWN, "Đã xếp hàng", customMsg,
+                    ErrorPresentationMapper.STYLE_UNKNOWN, false, false, true,
+                    "Có thể đóng ứng dụng sau khi nhận số thứ tự", "QUEUED", customMsg, false, null);
+        }
         if (result.isConfirmed()) {
             String msg = (customMsg != null && !customMsg.isBlank())
                     ? (customMsg.startsWith("✓") ? customMsg : "✓ " + customMsg)
@@ -579,7 +615,8 @@ public class BookingDialogController {
                 delay.setOnFinished(e -> closeDialogStage());
                 delay.play();
             } catch (Throwable t) {
-                t.printStackTrace();
+                System.getLogger(BookingDialogController.class.getName())
+                        .log(System.Logger.Level.WARNING, "Không thể hẹn giờ đóng hộp thoại đặt vé", t);
                 closeDialogStage();
             }
         }

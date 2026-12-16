@@ -1,0 +1,21 @@
+name: railway-booking-queue
+services:
+  booking-queue:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: railway_queue
+      POSTGRES_USER: railway_queue
+      POSTGRES_PASSWORD: ${BOOKING_QUEUE_PASSWORD:?Set the queue password}
+    ports:
+      - "${BOOKING_QUEUE_HOST:?Set the LAN address of laptop 6}:${BOOKING_QUEUE_PORT:-5540}:5432"
+    volumes:
+      - queue-data:/var/lib/postgresql/data
+      - ../database/queue:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U railway_queue -d railway_queue"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  queue-data:

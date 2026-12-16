@@ -50,7 +50,7 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
     public static final int FROZEN_PROTOCOL_VERSION = MessageEnvelope.CURRENT_PROTOCOL_VERSION;
 
     /**
-     * Immutable set of all 17 {@link MessageType} values frozen under protocol v1.
+     * Immutable set of all supported {@link MessageType} values frozen under protocol v1.
      */
     public static final Set<MessageType> FROZEN_V1_MESSAGE_TYPES = Set.of(MessageType.values());
 
@@ -609,7 +609,14 @@ public class MessageDispatcher implements TcpServer.MessageHandler {
         this.allowedPeerIds = (allowedPeerIds == null) ? null : Set.copyOf(allowedPeerIds);
     }
 
+    private boolean queueAdmission;
+
+    void enableQueueAdmission() {
+        queueAdmission = true;
+    }
+
     public boolean isLeaderOnlyRequest(MessageType type) {
+        if ((type == MessageType.BOOK_TICKET || type == MessageType.CANCEL_TICKET) && queueAdmission) return false;
         return type != null && LEADER_ONLY_MESSAGE_TYPES.contains(type);
     }
 

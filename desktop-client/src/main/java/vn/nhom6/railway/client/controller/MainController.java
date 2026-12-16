@@ -73,6 +73,12 @@ public class MainController {
     @FXML
     private Label statusMessageLabel;
 
+    @FXML
+    private javafx.scene.layout.HBox queueNotificationBanner;
+
+    @FXML
+    private Label queueNotificationLabel;
+
     private Parent cachedSeatGridView;
     private SeatGridController cachedSeatGridController;
 
@@ -125,6 +131,41 @@ public class MainController {
 
         bindReleaseMetadataLabel(cfg);
         bindNavigationHandlers();
+        bindQueueResolutionNotifications();
+    }
+
+    private void bindQueueResolutionNotifications() {
+        var pendingVm = ClientFactory.getPendingRequestsViewModel();
+        if (pendingVm != null) {
+            pendingVm.setOnQueuedResolved(this::showQueueResolutionNotice);
+        }
+    }
+
+    public void showQueueResolutionNotice(
+            vn.nhom6.railway.client.viewmodel.PendingRequestsViewModel.QueueResolutionNotice notice) {
+        if (notice == null) {
+            return;
+        }
+        updateStatusMessage(notice.summaryText());
+        if (cachedTicketStatusController != null) {
+            cachedTicketStatusController.refreshTicketList();
+        }
+        if (queueNotificationBanner != null && queueNotificationLabel != null) {
+            queueNotificationLabel.setText(notice.summaryText());
+            queueNotificationBanner.getStyleClass().removeAll("booking-status-confirmed", "booking-status-rejected");
+            queueNotificationBanner.getStyleClass().add(
+                    notice.isConfirmed() ? "booking-status-confirmed" : "booking-status-rejected");
+            queueNotificationBanner.setVisible(true);
+            queueNotificationBanner.setManaged(true);
+        }
+    }
+
+    @FXML
+    public void dismissQueueNotification() {
+        if (queueNotificationBanner != null) {
+            queueNotificationBanner.setVisible(false);
+            queueNotificationBanner.setManaged(false);
+        }
     }
 
     private void bindReleaseMetadataLabel(ClientConfig cfg) {

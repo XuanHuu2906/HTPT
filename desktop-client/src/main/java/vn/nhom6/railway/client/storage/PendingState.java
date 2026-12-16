@@ -18,6 +18,8 @@ public enum PendingState {
      * (bao gồm các tình huống TIMEOUT_UNKNOWN, mất kết nối, hoặc response UNKNOWN).
      */
     SENT_UNRESOLVED,
+    AWAITING_QUEUE_RECEIPT,
+    QUEUED,
 
     /**
      * Đã nhận được phản hồi kết quả cuối cùng được áp dụng bền vững từ Node (CONFIRMED hoặc REJECTED).
@@ -38,6 +40,6 @@ public enum PendingState {
      * Kiểm tra xem yêu cầu có đang ở trạng thái chờ xử lý (cần theo dõi hoặc tra cứu) hay không.
      */
     public boolean isPending() {
-        return this == PREPARED || this == SENT_UNRESOLVED;
+        return this == PREPARED || this == SENT_UNRESOLVED || this == QUEUED || this == AWAITING_QUEUE_RECEIPT;
     }
 }

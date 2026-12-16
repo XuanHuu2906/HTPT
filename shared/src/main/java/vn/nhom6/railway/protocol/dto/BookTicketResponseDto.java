@@ -23,7 +23,7 @@ public class BookTicketResponseDto {
     public static final String REASON_TIMEOUT_UNKNOWN = "TIMEOUT_UNKNOWN";
 
     private static final Set<String> ALLOWED_OUTCOMES = Set.of(
-            OUTCOME_CONFIRMED, OUTCOME_REJECTED, OUTCOME_UNKNOWN
+            OUTCOME_CONFIRMED, OUTCOME_REJECTED, OUTCOME_UNKNOWN, "QUEUED"
     );
 
     private static final Set<String> REJECTED_REASONS = Set.of(
@@ -57,6 +57,14 @@ public class BookTicketResponseDto {
 
     @JsonProperty("appliedLogIndex")
     private Long appliedLogIndex;
+
+    @JsonProperty("queueNumber")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Long queueNumber;
+
+    public Long getQueueNumber() {
+        return queueNumber;
+    }
 
     public BookTicketResponseDto() {
         this.tripId = DEFAULT_TRIP_ID;
@@ -118,7 +126,15 @@ public class BookTicketResponseDto {
             throw new IllegalArgumentException("outcome must be CONFIRMED, REJECTED, or UNKNOWN, got: " + outcome);
         }
 
+        if (queueNumber != null && queueNumber <= 0) {
+            throw new IllegalArgumentException("Invalid queue number");
+        }
         switch (outcome) {
+            case "QUEUED" -> {
+                if (queueNumber == null || ticketId != null || appliedLogIndex != null || reasonCode != null) {
+                    throw new IllegalArgumentException("Invalid queue receipt");
+                }
+            }
             case OUTCOME_CONFIRMED -> {
                 if (ticketId == null || !TICKET_ID_PATTERN.matcher(ticketId).matches()) {
                     throw new IllegalArgumentException("ticketId must be valid ASCII [A-Za-z0-9-]{1,64} when CONFIRMED, got: " + ticketId);

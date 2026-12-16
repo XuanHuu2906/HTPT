@@ -33,6 +33,14 @@
                     </children>
                 </HBox>
                 <fx:include fx:id="clusterStatusBar" source="cluster-status-bar.fxml" />
+                <HBox fx:id="queueNotificationBanner" alignment="CENTER_LEFT" spacing="12.0"
+                      visible="false" managed="false"
+                      style="-fx-padding: 10 24;">
+                    <children>
+                        <Label fx:id="queueNotificationLabel" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                        <Button text="Đóng" onAction="#dismissQueueNotification" />
+                    </children>
+                </HBox>
             </children>
         </VBox>
     </top>

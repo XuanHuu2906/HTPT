@@ -59,7 +59,7 @@ class BookingRequestHandlerTest {
     private static final Duration TEST_TIMEOUT = Duration.ofSeconds(2);
 
     @Test
-    void registersOnlyBookAndGetSeatsWithTv3Registry() {
+    void registersBookingAndSeatReadsWithTv3Registry() {
         FakeRepository repository = new FakeRepository();
         BookingRequestHandler handler = handler(
                 command -> new CompletableFuture<>(),
@@ -71,7 +71,31 @@ class BookingRequestHandlerTest {
 
         assertTrue(registry.hasHandler(MessageType.BOOK_TICKET));
         assertTrue(registry.hasHandler(MessageType.GET_SEATS));
+        assertTrue(registry.hasHandler(MessageType.GET_LOCAL_SEATS));
         assertFalse(registry.hasHandler(MessageType.CANCEL_TICKET));
+    }
+
+    @Test
+    void localSeatReadDoesNotRequireOrGrantQuorum() throws Exception {
+        var repository = new FakeRepository();
+        var handler = handler(new InMemoryCommitter(repository), successfulBarrier(repository),
+                repository, repository::snapshot);
+        handler.handleBooking(bookRequest(REQUEST_1, "G01", "Linh"));
+        var minority = handler(command -> { throw new BookingRequestHandler.NoQuorumException(); },
+                timeout -> { throw new BookingRequestHandler.ReadUnavailableException("No quorum"); },
+                repository, repository::snapshot);
+        String trip = "{\"tripId\":\"SE-001\"}";
+        var response = minority.handleBooking(request(MessageType.GET_LOCAL_SEATS, trip));
+        assertEquals(MessageType.GET_LOCAL_SEATS_RESPONSE, response.getType());
+        var replica = assertInstanceOf(vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto.class,
+                response.getPayload());
+        assertEquals("node-1", replica.nodeId());
+        assertEquals(10, replica.seats().size());
+        assertEquals("BOOKED", replica.seats().get("G01"));
+        assertEquals("AVAILABLE", replica.seats().get("G02"));
+        assertError("READ_UNAVAILABLE", minority.handleBooking(request(MessageType.GET_SEATS, trip)));
+        assertError("NO_QUORUM", minority.handleBooking(bookRequest(REQUEST_2, "G02", "Mai")));
+        assertEquals(1, repository.ticketCount());
     }
 
     @Test

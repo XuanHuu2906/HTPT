@@ -68,6 +68,7 @@ N bytes UTF-8 encoded JSON envelope
 | `CANCEL_TICKET` | `CANCEL_TICKET_RESPONSE` | Client | P1, lệnh ghi có `requestId` |
 | `GET_REQUEST_RESULT` | `GET_REQUEST_RESULT_RESPONSE` | Client | Tra cứu retry/timeout |
 | `GET_TICKET_HISTORY` | `GET_TICKET_HISTORY_RESPONSE` | Client | P1, query có giới hạn và read barrier |
+| `GET_LOCAL_SEATS` | `GET_LOCAL_SEATS_RESPONSE` | Client | Bản sao cục bộ để hiển thị khi thiếu quorum |
 | `NODE_STATUS` | `NODE_STATUS_RESPONSE` | Monitor | Đọc trạng thái cục bộ, có thể stale |
 | `REQUEST_VOTE` | `REQUEST_VOTE_RESPONSE` | Node | Raft RPC |
 | `APPEND_ENTRIES` | `APPEND_ENTRIES_RESPONSE` | Node | Raft RPC, heartbeat cũng dùng type này |
@@ -76,6 +77,10 @@ N bytes UTF-8 encoded JSON envelope
 Snapshot/InstallSnapshot chưa có contract v1 do là **mở rộng**; không tự thêm message này và gọi P0 đã xong.
 
 ## 4. DTO nghiệp vụ chuẩn
+
+### Sơ đồ ghế bản sao cục bộ (`GET_LOCAL_SEATS`)
+
+Client gửi `{"tripId":"SE-001"}` tới một node đang hoạt động khi không đọc được qua Leader (`GET_SEATS`). Node đọc trạng thái đã áp dụng trong PostgreSQL cục bộ, trả `tripId`, `nodeId`, `seats` (ánh xạ đủ G01–G10 sang `AVAILABLE` hoặc `BOOKED`) và `queueEnabled` (boolean cho biết node có đang nối tới hàng chờ chung hay không). Nếu không đọc được bản sao đầy đủ, trả `READ_UNAVAILABLE`. Phản hồi này không chứng nhận quorum, không xác nhận vé và không dùng để kết thúc yêu cầu đang chờ: khi `queueEnabled=false`, sơ đồ chỉ cho xem; khi `queueEnabled=true`, giao diện cho phép gửi yêu cầu xếp hàng FIFO.
 
 ### 4.1. `GET_SEATS`
 
@@ -140,13 +145,16 @@ Response payload **sau quyết định nghiệp vụ**:
 |---|---|---|---|
 | `CONFIRMED` | Vé được cấp | null | Index của kết quả đầu tiên đã lưu |
 | `REJECTED` | null | `SEAT_ALREADY_BOOKED` hoặc `INVALID_REQUEST` (validation tất định khi apply) | Index của kết quả đã lưu |
+| `QUEUED` | null | null | null (kèm `queueNumber >= 1` khi dùng hàng chờ chung) |
 | `UNKNOWN` | null | `TIMEOUT_UNKNOWN` | null |
+
+Khi bật hàng chờ chung (`BOOKING_QUEUE_HOST`), mọi yêu cầu `BOOK_TICKET` và `CANCEL_TICKET` đều nhận số thứ tự dùng chung (`queueNumber`) trước khi Leader nạp tuần tự theo thứ tự FIFO vào luồng Raft chuẩn. Nếu mất kết nối tới hàng chờ chung, node trả `ERROR_RESPONSE(TIMEOUT_UNKNOWN)` để không phá vỡ thứ tự FIFO. `QUEUED` chỉ xác nhận đã vào hàng chờ, tuyệt đối không phải vé đã cấp.
 
 `requestId`, `tripId`, `seatId` luôn giữ input hợp lệ đã nhận. UNKNOWN không được lưu vào `request_results`. Lỗi routing/storage/quorum dùng `ERROR_RESPONSE` theo §7, không biến thành một kết quả từ chối nghiệp vụ bền vững.
 
 ### 4.3. `CANCEL_TICKET` (P1)
 
-Request payload: `{"requestId":"<uuid>","ticketId":"ticket-uuid"}`. Response: `requestId`, `outcome` (`CONFIRMED|REJECTED|UNKNOWN`), `ticketId`, `reasonCode`, `appliedLogIndex`. Hủy thành công làm vé thành `CANCELLED` và ghế `AVAILABLE` sau commit+apply.
+Request payload: `{"requestId":"<uuid>","ticketId":"ticket-uuid"}`. Response: `requestId`, `outcome` (`CONFIRMED|REJECTED|QUEUED|UNKNOWN`), `ticketId`, `reasonCode`, `appliedLogIndex` (và `queueNumber` khi đi qua hàng chờ chung). Hủy thành công làm vé thành `CANCELLED` và ghế `AVAILABLE` sau commit+apply.
 
 `ticketId` luôn là vé đích trong request. CONFIRMED có reason null/index >= 1; REJECTED có `TICKET_NOT_ACTIVE` (vé không tồn tại hoặc đã hủy)/index >= 1; UNKNOWN có `TIMEOUT_UNKNOWN`/index null. Retry cùng ID trả kết quả hủy ban đầu; hủy lần nữa bằng ID mới bị từ chối, không giải phóng ghế đang thuộc vé mới.
 

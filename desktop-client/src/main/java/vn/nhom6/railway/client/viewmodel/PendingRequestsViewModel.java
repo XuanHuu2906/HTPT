@@ -29,6 +29,24 @@ public class PendingRequestsViewModel {
     private final ObservableList<PendingItem> pendingItems = FXCollections.observableArrayList();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
     private final StringProperty statusMessage = new SimpleStringProperty("Sẵn sàng theo dõi yêu cầu pending.");
+    private java.util.function.Consumer<QueueResolutionNotice> onQueuedResolved;
+
+    public record QueueResolutionNotice(
+            String requestId,
+            String commandType,
+            Long queueNumber,
+            String outcome,
+            String ticketId,
+            String reasonCode,
+            String summaryText) {
+        public boolean isConfirmed() {
+            return "CONFIRMED".equalsIgnoreCase(outcome);
+        }
+    }
+
+    public void setOnQueuedResolved(java.util.function.Consumer<QueueResolutionNotice> listener) {
+        this.onQueuedResolved = listener;
+    }
 
     public PendingRequestsViewModel(JournalingBookingClient journalingClient) {
         this.journalingClient = journalingClient;
@@ -87,6 +105,29 @@ public class PendingRequestsViewModel {
         });
     }
 
+    /** Resume locally saved submissions, then reconcile durable receipts on the FX thread. */
+    public void refreshQueuedResult() {
+        if (journalingClient == null || busy.get()) return;
+        var pending = journalingClient.getJournal().loadPending();
+        var next = pending.stream().filter(e -> e.getState() == PendingState.AWAITING_QUEUE_RECEIPT).findFirst()
+                .or(() -> pending.stream().filter(e -> e.getState() == PendingState.QUEUED).findFirst());
+        next.ifPresent(entry -> {
+            var item = pendingItems.stream().filter(row -> row.getRequestId().equals(entry.getRequestId()))
+                    .findFirst().orElse(null);
+            if (item == null) {
+                item = new PendingItem(entry, determineSourceLabel());
+                pendingItems.add(item);
+            } else {
+                item.syncFromEntry(entry);
+            }
+            if (entry.getState() == PendingState.AWAITING_QUEUE_RECEIPT) {
+                retry(item);
+            } else {
+                checkResult(item);
+            }
+        });
+    }
+
     private String determineSourceLabel() {
         if (vn.nhom6.railway.client.network.ClientConfig.isReleaseModeActive()) {
             return "REAL";
@@ -118,6 +159,9 @@ public class PendingRequestsViewModel {
         busy.set(true);
         statusMessage.set("Đang kiểm tra kết quả yêu cầu " + item.getRequestId() + "...");
 
+        Long queueNumberBefore = journalingClient.getJournal().get(item.getRequestId())
+                .map(PendingEntry::getQueueNumber).orElse(null);
+
         return journalingClient.getRequestResult(item.getRequestId()).whenComplete((response, throwable) -> {
             runOnFxThread(() -> {
                 item.setChecking(false);
@@ -134,24 +178,75 @@ public class PendingRequestsViewModel {
                     String state = response.getState();
                     if ("APPLIED_SUCCESS".equals(state)) {
                         item.updateResolved("CONFIRMED");
-                        statusMessage.set("Yêu cầu " + item.getRequestId() + " đã được xác nhận THÀNH CÔNG (CONFIRMED)!");
-                        vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
-                        if (srs != null) {
-                            srs.refreshNow();
-                        }
+                        String summary = buildResolutionSummary(item, queueNumberBefore, "CONFIRMED",
+                                response.getTicketId(), response.getReasonCode());
+                        statusMessage.set(summary);
+                        refreshViewsAfterResolution();
+                        notifyQueuedResolution(item, queueNumberBefore, "CONFIRMED",
+                                response.getTicketId(), response.getReasonCode(), summary);
                     } else if ("APPLIED_REJECTED".equals(state)) {
                         item.updateResolved("REJECTED");
-                        statusMessage.set("Yêu cầu " + item.getRequestId() + " đã bị TỪ CHỐI (REJECTED): " + response.getReasonCode());
-                        vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
-                        if (srs != null) {
-                            srs.refreshNow();
-                        }
+                        String summary = buildResolutionSummary(item, queueNumberBefore, "REJECTED",
+                                response.getTicketId(), response.getReasonCode());
+                        statusMessage.set(summary);
+                        refreshViewsAfterResolution();
+                        notifyQueuedResolution(item, queueNumberBefore, "REJECTED",
+                                response.getTicketId(), response.getReasonCode(), summary);
                     } else {
                         statusMessage.set("Yêu cầu " + item.getRequestId() + " chưa có kết quả (" + state + "), giữ CHƯA XÁC NHẬN.");
                     }
                 }
             });
         });
+    }
+
+    private void refreshViewsAfterResolution() {
+        vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
+        if (srs != null) {
+            srs.refreshNow();
+        }
+        TicketLookupViewModel tlvm = ClientFactory.getTicketLookupViewModel();
+        if (tlvm != null) {
+            tlvm.loadConfirmedTicketsFromJournal();
+        }
+    }
+
+    private void notifyQueuedResolution(PendingItem item, Long queueNumber, String outcome,
+                                        String ticketId, String reasonCode, String summary) {
+        if (queueNumber == null) {
+            return;
+        }
+        var listener = onQueuedResolved;
+        if (listener != null) {
+            listener.accept(new QueueResolutionNotice(
+                    item.getRequestId(),
+                    item.getCommandType(),
+                    queueNumber,
+                    outcome,
+                    ticketId,
+                    reasonCode,
+                    summary));
+        }
+    }
+
+    private String buildResolutionSummary(PendingItem item, Long queueNumber, String outcome,
+                                          String ticketId, String reasonCode) {
+        String queueTag = queueNumber != null ? " (#" + queueNumber + ")" : "";
+        boolean isCancel = "CANCEL_TICKET".equals(item.getCommandType());
+        if ("CONFIRMED".equalsIgnoreCase(outcome)) {
+            if (isCancel) {
+                return "✓ Đã xác nhận HỦY VÉ" + queueTag
+                        + (ticketId != null && !ticketId.isBlank() ? " · Mã vé: " + ticketId : "") + ".";
+            }
+            return "✓ Đã xác nhận ĐẶT VÉ" + queueTag
+                    + (ticketId != null && !ticketId.isBlank() ? " · Mã vé: " + ticketId : "") + ".";
+        }
+        String reasonText = "SEAT_ALREADY_BOOKED".equals(reasonCode)
+                ? "Ghế đã có người đặt trước"
+                : ("TICKET_NOT_ACTIVE".equals(reasonCode)
+                        ? "Vé không còn hiệu lực để hủy"
+                        : (reasonCode != null && !reasonCode.isBlank() ? reasonCode : "Bị từ chối"));
+        return "✗ Yêu cầu " + (isCancel ? "HỦY VÉ" : "ĐẶT VÉ") + queueTag + " bị từ chối: " + reasonText + ".";
     }
 
     /**
@@ -185,16 +280,24 @@ public class PendingRequestsViewModel {
                         String outcome = response.getOutcome();
                         if ("CONFIRMED".equals(outcome)) {
                             item.updateResolved("CONFIRMED");
-                            statusMessage.set("Gửi lại hủy vé THÀNH CÔNG (CONFIRMED) cho vé " + response.getTicketId() + "!");
-                            vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
-                            if (srs != null) {
-                                srs.refreshNow();
-                            }
+                            String summary = buildResolutionSummary(item, response.getQueueNumber(), "CONFIRMED",
+                                    response.getTicketId(), response.getReasonCode());
+                            statusMessage.set(summary);
+                            refreshViewsAfterResolution();
+                            notifyQueuedResolution(item, response.getQueueNumber(), "CONFIRMED",
+                                    response.getTicketId(), response.getReasonCode(), summary);
                         } else if ("REJECTED".equals(outcome)) {
                             item.updateResolved("REJECTED");
-                            statusMessage.set("Gửi lại hủy vé bị TỪ CHỐI (REJECTED): " + response.getReasonCode());
+                            String summary = buildResolutionSummary(item, response.getQueueNumber(), "REJECTED",
+                                    response.getTicketId(), response.getReasonCode());
+                            statusMessage.set(summary);
+                            refreshViewsAfterResolution();
+                            notifyQueuedResolution(item, response.getQueueNumber(), "REJECTED",
+                                    response.getTicketId(), response.getReasonCode(), summary);
                         } else {
-                            statusMessage.set("Gửi lại hủy vé chưa nhận được kết quả cuối (" + outcome + "), tiếp tục giữ CHƯA XÁC NHẬN.");
+                            statusMessage.set(response.isQueued()
+                                    ? "Đã xếp hàng hủy vé #" + response.getQueueNumber()
+                                    : "Gửi lại hủy vé chưa nhận được kết quả cuối (" + outcome + "), tiếp tục giữ CHƯA XÁC NHẬN.");
                             journalingClient.getJournal().get(item.getRequestId()).ifPresent(item::syncFromEntry);
                         }
                     }
@@ -220,20 +323,23 @@ public class PendingRequestsViewModel {
                     String outcome = response.getOutcome();
                     if ("CONFIRMED".equals(outcome)) {
                         item.updateResolved("CONFIRMED");
-                        statusMessage.set("Gửi lại thành công: Vé đã được XÁC NHẬN (CONFIRMED)!");
-                        vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
-                        if (srs != null) {
-                            srs.refreshNow();
-                        }
+                        String summary = buildResolutionSummary(item, response.getQueueNumber(), "CONFIRMED",
+                                response.getTicketId(), response.getReasonCode());
+                        statusMessage.set(summary);
+                        refreshViewsAfterResolution();
+                        notifyQueuedResolution(item, response.getQueueNumber(), "CONFIRMED",
+                                response.getTicketId(), response.getReasonCode(), summary);
                     } else if ("REJECTED".equals(outcome)) {
                         item.updateResolved("REJECTED");
-                        statusMessage.set("Gửi lại có kết quả: Yêu cầu bị TỪ CHỐI (REJECTED): " + response.getReasonCode());
-                        vn.nhom6.railway.client.SeatsRefreshService srs = ClientFactory.getSeatsRefreshService();
-                        if (srs != null) {
-                            srs.refreshNow();
-                        }
+                        String summary = buildResolutionSummary(item, response.getQueueNumber(), "REJECTED",
+                                response.getTicketId(), response.getReasonCode());
+                        statusMessage.set(summary);
+                        refreshViewsAfterResolution();
+                        notifyQueuedResolution(item, response.getQueueNumber(), "REJECTED",
+                                response.getTicketId(), response.getReasonCode(), summary);
                     } else {
-                        statusMessage.set("Gửi lại chưa nhận được kết quả cuối (" + outcome + "), tiếp tục giữ CHƯA XÁC NHẬN.");
+                        statusMessage.set(response.isQueued() ? "Đã xếp hàng #" + response.getQueueNumber()
+                                : "Chưa có kết quả cuối (" + outcome + ").");
                         journalingClient.getJournal().get(item.getRequestId()).ifPresent(item::syncFromEntry);
                     }
                 }
@@ -293,7 +399,15 @@ public class PendingRequestsViewModel {
             this.lastAttempt.set(entry.getLastAttemptAtString() != null ? entry.getLastAttemptAtString() : entry.getCreatedAtString());
 
             PendingState s = entry.getState();
-            if (s == PendingState.PREPARED || s == PendingState.SENT_UNRESOLVED) {
+            if (s == PendingState.QUEUED) {
+                displayStatus.set("ĐÃ XẾP HÀNG #" + entry.getQueueNumber());
+                styleClass.set("booking-status-unknown");
+                canRetry.set(false);
+            } else if (s == PendingState.AWAITING_QUEUE_RECEIPT) {
+                displayStatus.set("CHỜ NHẬN SỐ THỨ TỰ");
+                styleClass.set("booking-status-unknown");
+                canRetry.set(true);
+            } else if (s == PendingState.PREPARED || s == PendingState.SENT_UNRESOLVED) {
                 this.displayStatus.set("CHƯA XÁC NHẬN");
                 this.styleClass.set("booking-status-unknown");
                 this.canRetry.set(true);

@@ -8,6 +8,8 @@ public enum MessageType {
     // Client <-> Node: Booking & seat queries
     GET_SEATS,
     GET_SEATS_RESPONSE,
+    GET_LOCAL_SEATS,
+    GET_LOCAL_SEATS_RESPONSE,
     BOOK_TICKET,
     BOOK_TICKET_RESPONSE,
     CANCEL_TICKET,

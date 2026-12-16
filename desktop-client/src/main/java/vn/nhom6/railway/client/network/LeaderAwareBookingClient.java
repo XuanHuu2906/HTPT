@@ -4,6 +4,7 @@ import vn.nhom6.railway.client.network.ClusterStatusClient.DataSource;
 import vn.nhom6.railway.client.viewmodel.ClusterConnectionViewModel;
 import vn.nhom6.railway.protocol.dto.BookTicketRequestDto;
 import vn.nhom6.railway.protocol.dto.GetSeatsRequestDto;
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
 
 import java.io.IOException;
 import java.util.HashSet;
@@ -538,6 +539,8 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
             }
 
             // Phân tích kết quả nhận được
+            // Any node can acknowledge admission or relay an already applied queue result.
+            if (response.getQueueNumber() != null) return response;
             if (response.isConfirmed()) {
                 knownLeaderId.set(targetNodeId);
                 notifyLeaderDiscovered(targetNodeId, DataSource.REAL);
@@ -696,6 +699,32 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
             return CompletableFuture.failedFuture(new IllegalArgumentException("request không được null"));
         }
         return CompletableFuture.supplyAsync(() -> executeGetSeatsWithRedirect(request), executor);
+    }
+
+    @Override
+    public CompletableFuture<LocalSeatsResponseDto> getLocalSeats(GetSeatsRequestDto request) {
+        return CompletableFuture.supplyAsync(() -> {
+            Set<String> tried = new LinkedHashSet<>();
+            String nodeId = findNextFailoverNode(tried);
+            Exception lastFailure = null;
+            while (nodeId != null) {
+                tried.add(nodeId);
+                try {
+                    var replica = getOrCreateClient(nodeId).getLocalSeats(request)
+                            .get(redirectPolicy.stepTimeoutMs(), TimeUnit.MILLISECONDS);
+                    if (nodeId.equals(replica.nodeId())) {
+                        return replica;
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new CompletionException(ex);
+                } catch (ExecutionException | TimeoutException ex) {
+                    lastFailure = ex;
+                }
+                nodeId = findNextFailoverNode(tried);
+            }
+            throw new CompletionException(new IOException("No readable seat replica", lastFailure));
+        }, executor);
     }
 
     private GetSeatsResponseDto executeGetSeatsWithRedirect(GetSeatsRequestDto request) {
@@ -1017,6 +1046,8 @@ public class LeaderAwareBookingClient implements BookingClient, AutoCloseable {
                         "INTERNAL_ERROR", null, false, null, "Nhận phản hồi null từ node " + targetNodeId);
             }
 
+            // Any node can acknowledge queue admission or relay an already applied queue result.
+            if (res.getQueueNumber() != null) return res;
             if (res.isConfirmed()) {
                 knownLeaderId.set(targetNodeId);
                 notifyLeaderDiscovered(targetNodeId, DataSource.REAL);

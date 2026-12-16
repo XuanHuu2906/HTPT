@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import vn.nhom6.railway.networking.HandlerRegistry;
 import vn.nhom6.railway.protocol.codec.MessageCodec;
 import vn.nhom6.railway.protocol.dto.ErrorResponseDto;
+import vn.nhom6.railway.protocol.dto.LocalSeatsResponseDto;
 import vn.nhom6.railway.protocol.dto.MessageEnvelope;
 import vn.nhom6.railway.protocol.dto.MessageType;
 
@@ -140,6 +141,7 @@ public final class BookingRequestHandler implements HandlerRegistry.BookingHandl
         Objects.requireNonNull(registry, "registry");
         registry.register(MessageType.BOOK_TICKET, this::handleBooking);
         registry.register(MessageType.GET_SEATS, this::handleBooking);
+        registry.register(MessageType.GET_LOCAL_SEATS, this::handleBooking);
         if (cancelCommandSubmitter != null) {
             registry.register(MessageType.CANCEL_TICKET, this::handleBooking);
         }
@@ -165,6 +167,9 @@ public final class BookingRequestHandler implements HandlerRegistry.BookingHandl
         }
         if (request.getType() == MessageType.GET_SEATS) {
             return handleGetSeats(request);
+        }
+        if (request.getType() == MessageType.GET_LOCAL_SEATS) {
+            return handleLocalSeats(request);
         }
         if (request.getType() == MessageType.CANCEL_TICKET && cancelCommandSubmitter != null) {
             return handleCancel(request);
@@ -259,6 +264,31 @@ public final class BookingRequestHandler implements HandlerRegistry.BookingHandl
                 throw error;
             }
             throw new IllegalStateException("Commit path failed", cause);
+        }
+    }
+
+    private boolean queueAdmission;
+
+    public void enableQueueAdmission() {
+        queueAdmission = true;
+    }
+
+    private MessageEnvelope<?> handleLocalSeats(MessageEnvelope<JsonNode> request) {
+        String tripId;
+        try {
+            requireObjectWithFields(request.getPayload(), GET_SEATS_FIELDS);
+            tripId = requiredText(request.getPayload(), "tripId");
+            BookingCommand.requireValidTripId(tripId);
+        } catch (IllegalArgumentException ex) {
+            return error(request, "INVALID_REQUEST", "Invalid GET_LOCAL_SEATS payload", null, null);
+        }
+        try {
+            var snapshot = new LocalSeatsResponseDto(tripId, senderId, repository.readSeatSnapshot(), queueAdmission);
+            return MessageEnvelope.createResponse(request.getMessageId(),
+                    MessageType.GET_LOCAL_SEATS_RESPONSE, senderId, snapshot);
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Local seat snapshot unavailable", ex);
+            return error(request, "READ_UNAVAILABLE", "Local seat snapshot unavailable", null, null);
         }
     }
 

@@ -52,6 +52,19 @@ public final class PendingEntry {
     @JsonProperty("finalOutcome")
     private final String finalOutcome;
 
+    @JsonProperty("queueNumber")
+    private Long queueNumber;
+
+    public Long getQueueNumber() {
+        return queueNumber;
+    }
+
+    public PendingEntry withQueueNumber(long number) {
+        var queued = withState(PendingState.QUEUED);
+        queued.queueNumber = number;
+        return queued;
+    }
+
     @JsonProperty("schemaVersion")
     private final int schemaVersion;
 
@@ -148,7 +161,7 @@ public final class PendingEntry {
                 this.commandType,
                 this.payload,
                 this.payloadHash,
-                PendingState.SENT_UNRESOLVED,
+                state == PendingState.AWAITING_QUEUE_RECEIPT ? state : PendingState.SENT_UNRESOLVED,
                 this.createdAt,
                 attemptTime != null ? attemptTime.toString() : Instant.now().toString(),
                 this.attemptCount + 1,

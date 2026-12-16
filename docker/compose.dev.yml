@@ -21,6 +21,7 @@ networks:
     driver: bridge
 
 volumes:
+  queue-data:
   pgdata1:
     name: railway_pgdata1
   pgdata2:
@@ -33,6 +34,23 @@ volumes:
     name: railway_pgdata5
 
 services:
+  booking-queue:
+    image: postgres:16-alpine
+    profiles: [nodes, backend, all]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: railway_queue
+      POSTGRES_USER: railway_queue
+      POSTGRES_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
+    volumes:
+      - queue-data:/var/lib/postgresql/data
+      - ../database/queue:/docker-entrypoint-initdb.d:ro
+    networks: [railway-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U railway_queue -d railway_queue"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   # ----------------------------------------------------------------------------
   # POSTGRESQL INSTANCE 1 (NODE-1)
   # ----------------------------------------------------------------------------
@@ -199,6 +217,8 @@ services:
       - backend
       - all
     environment:
+      BOOKING_QUEUE_HOST: booking-queue
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
       NODE_ID: node-1
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}
       NODE_CLIENT_BIND: 0.0.0.0:9100
@@ -220,6 +240,8 @@ services:
       - "${NODE1_CLIENT_PORT:-9101}:9100"
       - "${NODE1_PEER_PORT:-9201}:9200"
     depends_on:
+      booking-queue:
+        condition: service_healthy
       postgres-1:
         condition: service_healthy
     networks:
@@ -244,6 +266,8 @@ services:
       - backend
       - all
     environment:
+      BOOKING_QUEUE_HOST: booking-queue
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
       NODE_ID: node-2
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}
       NODE_CLIENT_BIND: 0.0.0.0:9100
@@ -265,6 +289,8 @@ services:
       - "${NODE2_CLIENT_PORT:-9102}:9100"
       - "${NODE2_PEER_PORT:-9202}:9200"
     depends_on:
+      booking-queue:
+        condition: service_healthy
       postgres-2:
         condition: service_healthy
     networks:
@@ -289,6 +315,8 @@ services:
       - backend
       - all
     environment:
+      BOOKING_QUEUE_HOST: booking-queue
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
       NODE_ID: node-3
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}
       NODE_CLIENT_BIND: 0.0.0.0:9100
@@ -310,6 +338,8 @@ services:
       - "${NODE3_CLIENT_PORT:-9103}:9100"
       - "${NODE3_PEER_PORT:-9203}:9200"
     depends_on:
+      booking-queue:
+        condition: service_healthy
       postgres-3:
         condition: service_healthy
     networks:
@@ -334,6 +364,8 @@ services:
       - backend
       - all
     environment:
+      BOOKING_QUEUE_HOST: booking-queue
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
       NODE_ID: node-4
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}
       NODE_CLIENT_BIND: 0.0.0.0:9100
@@ -355,6 +387,8 @@ services:
       - "${NODE4_CLIENT_PORT:-9104}:9100"
       - "${NODE4_PEER_PORT:-9204}:9200"
     depends_on:
+      booking-queue:
+        condition: service_healthy
       postgres-4:
         condition: service_healthy
     networks:
@@ -379,6 +413,8 @@ services:
       - backend
       - all
     environment:
+      BOOKING_QUEUE_HOST: booking-queue
+      BOOKING_QUEUE_PASSWORD: ${BOOKING_QUEUE_PASSWORD:-railway_queue_dev}
       NODE_ID: node-5
       CLUSTER_ID: ${CLUSTER_ID:-railway-demo-5}
       NODE_CLIENT_BIND: 0.0.0.0:9100
@@ -400,6 +436,8 @@ services:
       - "${NODE5_CLIENT_PORT:-9105}:9100"
       - "${NODE5_PEER_PORT:-9205}:9200"
     depends_on:
+      booking-queue:
+        condition: service_healthy
       postgres-5:
         condition: service_healthy
     networks:

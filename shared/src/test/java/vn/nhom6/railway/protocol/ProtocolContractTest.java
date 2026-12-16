@@ -172,7 +172,7 @@ class ProtocolContractTest {
     }
 
     @Test
-    @DisplayName("Protocol v1 freeze: protocol-v1.json covers all 17 MessageTypes and passes two-phase FrameCodec + MessageCodec")
+    @DisplayName("Protocol v1 freeze: protocol-v1.json covers all MessageTypes and passes two-phase FrameCodec + MessageCodec")
     void testAllMessageTypesCoveredInFrozenV1Fixtures() throws Exception {
         java.util.Set<MessageType> coveredTypes = java.util.EnumSet.noneOf(MessageType.class);
         var fields = fixturesRoot.fields();
@@ -197,7 +197,7 @@ class ProtocolContractTest {
         }
 
         assertEquals(java.util.EnumSet.allOf(MessageType.class), coveredTypes,
-                "protocol-v1.json must contain golden examples for all 17 MessageTypes");
+                "protocol-v1.json must contain golden examples for all MessageTypes");
     }
 
     @Test

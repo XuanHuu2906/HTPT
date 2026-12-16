@@ -143,7 +143,22 @@ docker compose -f docker/compose.dev.yml down
 - Docker host/máy yếu: test ở nhà có thể giảm container chạy cho unit/MVP, nhưng chỉ công nhận AC phân tán khi chạy đủ cấu hình yêu cầu.
 - Không có Internet lúc demo: chuẩn bị image, Maven artifacts, tài liệu, installer và dependencies trước; runtime dùng LAN nội bộ.
 
-## 9. Checklist trước giờ bảo vệ
+## 9. Hàng chờ đặt/hủy vé chung FIFO trên Laptop 6 (tùy chọn cho demo 2/5)
+
+- Để cho phép khách tiếp nhận số thứ tự đặt/hủy vé (`BOOK_TICKET`, `CANCEL_TICKET`) khi cụm tạm thời chỉ còn 2/5 node rồi tự xử lý tuần tự khi cụm phục hồi 3/5:
+  1. Trên **Laptop 6**, mở firewall cho cổng `5540/TCP` (hoặc `BOOKING_QUEUE_PORT`) trong mạng LAN và khởi động service bằng `scripts/start-queue-lan.sh` (dùng `docker/booking-queue.lan.yml`):
+     ```bash
+     BOOKING_QUEUE_HOST=<IP_LAN_LAPTOP_6> BOOKING_QUEUE_PASSWORD=<MAT_KHAU> ./scripts/start-queue-lan.sh
+     ```
+  2. Trên **5 laptop voter** (`docker/lan.yml`), khai báo thêm 3 biến môi trường cùng giá trị:
+     ```bash
+     BOOKING_QUEUE_HOST=<IP_LAN_LAPTOP_6>
+     BOOKING_QUEUE_PORT=5540
+     BOOKING_QUEUE_PASSWORD=<MAT_KHAU>
+     ```
+  3. Khi `BOOKING_QUEUE_HOST` được cấu hình, mọi yêu cầu đặt/hủy vé đi qua hàng chờ chung để bảo đảm một thứ tự FIFO duy nhất; nếu mất kết nối tới Laptop 6, node trả `TIMEOUT_UNKNOWN` (fail-closed) thay vì cho phép chen ngang.
+
+## 10. Checklist trước giờ bảo vệ
 
 - [ ] Cùng source version/image digest trên 5 máy.
 - [ ] 5 instance PostgreSQL độc lập, port/volume riêng, có migration seed.
