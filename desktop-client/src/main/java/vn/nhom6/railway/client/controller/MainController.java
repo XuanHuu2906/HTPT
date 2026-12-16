@@ -68,9 +68,6 @@ public class MainController {
     private Button navSeatBtn;
 
     @FXML
-    private Button navPaymentBtn;
-
-    @FXML
     private Button navMyTicketsBtn;
 
     @FXML
@@ -236,23 +233,16 @@ public class MainController {
         if (navMyTicketsBtn != null) {
             navMyTicketsBtn.setOnAction(e -> showTicketStatusView());
         }
-        setupNavButton(navPaymentBtn);
     }
 
     private void highlightNavButton(Button activeBtn) {
-        Button[] navButtons = {navTripBtn, navSeatBtn, navPaymentBtn, navMyTicketsBtn};
+        Button[] navButtons = {navTripBtn, navSeatBtn, navMyTicketsBtn};
         for (Button btn : navButtons) {
             if (btn != null) {
                 btn.setStyle(null);
                 btn.getStyleClass().removeAll("nav-btn-default", "nav-btn-active");
                 btn.getStyleClass().add(btn == activeBtn ? "nav-btn-active" : "nav-btn-default");
             }
-        }
-    }
-
-    private void setupNavButton(Button btn) {
-        if (btn != null) {
-            btn.setOnAction(e -> updateStatusMessage("Chức năng thanh toán trực tuyến nằm ngoài phạm vi phiên bản v1 (SPEC-01 §7)."));
         }
     }
 
