@@ -1,0 +1,10 @@
+services:
+  db-ui:
+    image: adminer:5.5.1-standalone
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    networks:
+      - database
+      - lan
+    ports:
+      - "${DB_UI_BIND:-127.0.0.1}:8081:8080"

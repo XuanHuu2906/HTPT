@@ -44,7 +44,7 @@ docker/volumes/
 *.sqlite3
 *.dump
 *.backup
-
+local.env
 # 6) Operating-system and editor temporary files
 .DS_Store
 Thumbs.db
