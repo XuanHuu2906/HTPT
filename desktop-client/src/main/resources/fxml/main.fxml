@@ -73,7 +73,7 @@
                                style="-fx-text-fill: #38bdf8; -fx-font-size: 11px;" />
                         <Label fx:id="sidebarBackendLabel" text="• Đa số cam kết: Quorum 3/5" wrapText="true"
                                style="-fx-text-fill: #fbbf24; -fx-font-size: 11px;" />
-                        <Label text="• Nhóm 6 - Hệ thống phân tán" wrapText="true"
+                        <Label text="• Nhóm 3 - Hệ thống phân tán" wrapText="true"
                                style="-fx-text-fill: #94a3b8; -fx-font-size: 11px;" />
                     </children>
                 </VBox>
@@ -182,7 +182,7 @@
                 <Label fx:id="statusMessageLabel" text="Hệ thống sẵn sàng kết nối cụm máy chủ SE-001. Nhấn 'Đặt vé' để mở sơ đồ ghế."
                        wrapText="true" HBox.hgrow="ALWAYS" style="-fx-font-size: 11px; -fx-text-fill: #1e293b;" />
                 <Region HBox.hgrow="SOMETIMES" />
-                <Label fx:id="releaseInfoLabel" text="release.version=1.0.0-rc1 | profile=dev | Nhóm 6"
+                <Label fx:id="releaseInfoLabel" text="release.version=1.0.0-rc1 | profile=dev | Nhóm 3"
                        minWidth="-Infinity" styleClass="version-status-label" />
             </children>
         </HBox>

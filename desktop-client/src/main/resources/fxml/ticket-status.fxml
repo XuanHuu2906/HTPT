@@ -54,7 +54,7 @@
                 <children>
                     <Label text="ℹ LỊCH SỬ NÂNG CAO:" minWidth="-Infinity"
                            style="-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #475569;" />
-                    <Label fx:id="historyBlockedLabel" text="Lịch sử vé nâng cao chưa có contract được duyệt (BLOCKED/P1) — Bảng chỉ hiển thị vé đã xác nhận của ứng dụng này."
+                    <Label fx:id="historyBlockedLabel" text="Bảng hiển thị các vé đã xác nhận trong phiên hiện tại và dữ liệu khôi phục từ nhật ký máy trạm."
                            wrapText="true" HBox.hgrow="ALWAYS" style="-fx-font-size: 11px; -fx-text-fill: #334155;" />
                 </children>
             </HBox>

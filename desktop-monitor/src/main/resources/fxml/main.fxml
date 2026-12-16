@@ -8,7 +8,7 @@
       fx:controller="vn.nhom6.railway.monitor.MonitorController"
       prefWidth="1120" prefHeight="660" spacing="12">
     <padding><Insets top="18" right="18" bottom="18" left="18"/></padding>
-    <Label text="Desktop Monitor v1 — Cluster &amp; Recovery View (TV6-D13/D23)"
+    <Label text="Desktop Monitor — Giám sát Cụm 5 Node &amp; Phục hồi Raft"
            style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
     <Label fx:id="recoverySummaryLabel"
            text="Chưa có dữ liệu quan sát • 5 Node • Chỉ quan sát (non-voter)"
