@@ -51,9 +51,6 @@
                 <Button fx:id="navSeatBtn" maxWidth="Infinity" alignment="BASELINE_LEFT" text="💺 Chọn ghế (10 ghế)"
                         styleClass="nav-btn-default" />
 
-                <Button fx:id="navPaymentBtn" maxWidth="Infinity" alignment="BASELINE_LEFT" text="💳 Chính sách vé"
-                        styleClass="nav-btn-default" />
-
                 <Button fx:id="navMyTicketsBtn" maxWidth="Infinity" alignment="BASELINE_LEFT" text="🎫 Vé của tôi"
                         styleClass="nav-btn-default" />
 
